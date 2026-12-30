@@ -342,50 +342,32 @@ export default function SettingsView({
           <div className="m2-gradient-section-header px-5 py-3.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <KeyRound className="w-4 h-4" aria-hidden="true" />
-              <h2 className="text-sm font-bold">
-                {principal?.email?.toLowerCase() === 'm2premium.bus@gmail.com'
-                  ? 'Locked Super Admin Credentials'
-                  : 'Change Password'}
-              </h2>
+              <h2 className="text-sm font-bold">Change Password</h2>
             </div>
-            {principal?.email?.toLowerCase() !== 'm2premium.bus@gmail.com' ? (
-              <button
-                type="button"
-                onClick={() => setShowPasswords((v) => !v)}
-                className="min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer"
-              >
-                {showPasswords ? (
-                  <>
-                    <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Hide</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Show</span>
-                  </>
-                )}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => setShowPasswords((v) => !v)}
+              className="min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-lg inline-flex items-center gap-1 cursor-pointer"
+            >
+              {showPasswords ? (
+                <>
+                  <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Hide</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Show</span>
+                </>
+              )}
+            </button>
           </div>
 
-          {principal?.email?.toLowerCase() === 'm2premium.bus@gmail.com' ? (
-            <div className="p-5 sm:p-6 space-y-3 text-xs text-slate-700">
-              <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
-                <p className="font-bold text-blue-950">
-                  Permanent Super Admin Policy Active
-                </p>
-                <p className="leading-relaxed">
-                  <strong>m2premium.bus@gmail.com</strong> is the sole authorized Super Admin account. Its role and configured system password are locked by platform policy and cannot be edited, reset, or deleted.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <form
-              onSubmit={(e) => void handleChangePassword(e)}
-              className="p-5 sm:p-6 space-y-3"
-              noValidate
-            >
+          <form
+            onSubmit={(e) => void handleChangePassword(e)}
+            className="p-5 sm:p-6 space-y-3"
+            noValidate
+          >
               <div>
                 <label
                   htmlFor="settings-cur-pwd"
@@ -448,7 +430,6 @@ export default function SettingsView({
                 </button>
               </div>
             </form>
-          )}
         </section>
 
         <section className="m2-blue-card bg-white border-[1.5px] rounded-xl overflow-hidden">

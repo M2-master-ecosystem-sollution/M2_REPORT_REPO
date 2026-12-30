@@ -121,6 +121,7 @@ export function hashToken(token: string): string {
 }
 
 export const DEFAULT_INITIAL_PASSWORD = '12345';
+export const SUPER_ADMIN_ONE_TIME_DEFAULT_PASSWORD = '123456';
 export const LOCKED_SUPER_ADMIN_EMAIL = 'm2premium.bus@gmail.com';
 
 export function isDefaultInitialPassword(password?: string | null): boolean {

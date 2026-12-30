@@ -1108,12 +1108,6 @@ export async function changePasswordForAuthenticatedUser(input: {
     throw new AuthenticationError('Password credentials not found for account.');
   }
 
-  if (isLockedSuperAdminEmail(found.user.email)) {
-    throw new AuthorizationError(
-      `The default Super Admin credentials for ${LOCKED_SUPER_ADMIN_EMAIL} are permanent and cannot be changed.`,
-    );
-  }
-
   const validCurrent = await verifyPassword(
     input.currentPassword,
     found.credential.passwordHash,

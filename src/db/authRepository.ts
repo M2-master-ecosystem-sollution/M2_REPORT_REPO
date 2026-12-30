@@ -28,6 +28,7 @@ import {
 import { getServerEnv } from '../server/config/env.ts';
 import {
   LOCKED_SUPER_ADMIN_EMAIL,
+  SUPER_ADMIN_ONE_TIME_DEFAULT_PASSWORD,
   hashPassword,
   isLockedSuperAdminEmail,
   isSuperAdminEmailAuthorized,
@@ -158,21 +159,24 @@ export async function ensureLockedPrimarySuperAdmin(): Promise<{
         });
         credentialConfigured = true;
       } else {
-        secretMissing = true;
+        const oneTimeHash = await hashPassword(
+          SUPER_ADMIN_ONE_TIME_DEFAULT_PASSWORD,
+        );
+        await tx.insert(userCredentials).values({
+          userId: superUser.id,
+          passwordHash: oneTimeHash,
+          algorithm: 'scrypt',
+          failedAttempts: 0,
+          lockedUntil: null,
+          mustChangePassword: true,
+          optionalPasswordChange: false,
+          tempPasswordExpiresAt: null,
+          passwordChangedAt: now,
+        });
+        credentialConfigured = true;
       }
     } else {
-      // Never reset or overwrite an existing password hash or wipe account lockout counters on boot.
-      if (cred.mustChangePassword || cred.optionalPasswordChange) {
-        await tx
-          .update(userCredentials)
-          .set({
-            mustChangePassword: false,
-            optionalPasswordChange: false,
-            tempPasswordExpiresAt: null,
-            updatedAt: now,
-          })
-          .where(eq(userCredentials.userId, superUser.id));
-      }
+      // Never reset or overwrite an existing password hash, mustChangePassword state, or lockout counters on boot.
       credentialConfigured = true;
     }
 
