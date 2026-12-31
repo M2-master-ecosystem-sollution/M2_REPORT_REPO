@@ -525,13 +525,13 @@ div.bg-blue-700.rounded-2xl {
 [data-role-sidebar="org_admin"],
 [data-role-bottom-nav="org_admin"],
 [data-role-login-btn="org_admin"] {
-  --m2-role-header-bg: #0B2E59;
-  --m2-role-header-hover-bg: #123E75;
+  --m2-role-header-bg: #B54848;
+  --m2-role-header-hover-bg: #9F3D3D;
   --m2-role-header-text: #FFFFFF;
   --m2-role-header-icon: #FFFFFF;
-  --m2-role-header-border: #071F3D;
+  --m2-role-header-border: #8F3535;
   --m2-role-header-active-bg: #FFFFFF;
-  --m2-role-header-active-text: #0B2E59;
+  --m2-role-header-active-text: #B54848;
   --m2-role-header-badge-bg: rgba(255, 255, 255, 0.16);
   --m2-role-header-badge-border: rgba(255, 255, 255, 0.35);
   --m2-role-header-btn-bg: rgba(255, 255, 255, 0.10);
@@ -1049,6 +1049,7 @@ select:not([data-skin-preview-elem="true"]) option {
 }
 
 [data-m2-mode="dark"] .bg-slate-100:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button:not([data-card-surface="true"])):not([role="button"]:not([data-card-surface="true"])),
+[data-m2-mode="dark"] .bg-slate-50\/40:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button:not([data-card-surface="true"])):not([role="button"]:not([data-card-surface="true"])),
 [data-m2-mode="dark"] .bg-slate-50\/60:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button:not([data-card-surface="true"])):not([role="button"]:not([data-card-surface="true"])),
 [data-m2-mode="dark"] .bg-slate-50\/70:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button:not([data-card-surface="true"])):not([role="button"]:not([data-card-surface="true"])),
 [data-m2-mode="dark"] .bg-slate-50\/80:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button:not([data-card-surface="true"])):not([role="button"]:not([data-card-surface="true"])),
@@ -1121,7 +1122,10 @@ select:not([data-skin-preview-elem="true"]) option {
 
 /* Info / Blue / Indigo tinted containers */
 [data-m2-mode="dark"] .bg-blue-50:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button):not([role="button"]),
+[data-m2-mode="dark"] .bg-blue-50\/90:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button):not([role="button"]),
+[data-m2-mode="dark"] .bg-blue-50\/80:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button):not([role="button"]),
 [data-m2-mode="dark"] .bg-blue-50\/70:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button):not([role="button"]),
+[data-m2-mode="dark"] .bg-blue-50\/60:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button):not([role="button"]),
 [data-m2-mode="dark"] .bg-blue-50\/50:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button):not([role="button"]),
 [data-m2-mode="dark"] .bg-blue-50\/40:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button):not([role="button"]),
 [data-m2-mode="dark"] .bg-blue-50\/30:not([data-skin-preview-card="true"] *):not([data-skin-preview-elem="true"]):not(button):not([role="button"]),

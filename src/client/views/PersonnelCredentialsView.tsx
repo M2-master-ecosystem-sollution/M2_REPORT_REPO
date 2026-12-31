@@ -37,6 +37,7 @@ import {
   LoadingState,
   SuccessBanner,
 } from '../components/StateViews.tsx';
+import { TermsConditionsProfileCard } from '../components/TermsConditionsProfileCard.tsx';
 import { usePlatform } from '../context/PlatformContext.tsx';
 import { useBackHandler } from '../lib/backNavigation.ts';
 import {
@@ -1851,6 +1852,10 @@ export default function PersonnelCredentialsView() {
                 </div>
               )}
             </section>
+          ) : null}
+
+          {effectiveRole === 'org_admin' && isOwnProfile ? (
+            <TermsConditionsProfileCard />
           ) : null}
         </>
       )}

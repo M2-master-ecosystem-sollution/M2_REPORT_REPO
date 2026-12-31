@@ -14,6 +14,7 @@ import {
   LoadingState,
   SuccessBanner,
 } from '../components/StateViews.tsx';
+import { TermsConditionsProfileCard } from '../components/TermsConditionsProfileCard.tsx';
 import { usePlatform } from '../context/PlatformContext.tsx';
 
 const ORGANIZATION_TYPES: readonly { value: OrganizationType; label: string }[] = [
@@ -617,6 +618,8 @@ export default function OrgProfileView() {
           </>
         )}
       </section>
+
+      <TermsConditionsProfileCard />
     </div>
   );
 }

@@ -742,9 +742,9 @@ export function AppShell({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg shrink-0"
+              className="md:hidden h-8 w-8 inline-flex items-center justify-center rounded-lg shrink-0 cursor-pointer"
             >
-              <Menu className="w-5 h-5" aria-hidden="true" />
+              <Menu className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <button
@@ -759,12 +759,12 @@ export function AppShell({
                   ? 'Open navigation bar'
                   : 'Collapse navigation bar'
               }
-              className="hidden md:inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg cursor-pointer shrink-0"
+              className="hidden md:inline-flex h-8 w-8 items-center justify-center rounded-lg cursor-pointer shrink-0"
             >
               {sidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+                <PanelLeftOpen className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
-                <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+                <PanelLeftClose className="w-3.5 h-3.5" aria-hidden="true" />
               )}
             </button>
 
@@ -807,7 +807,7 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Sync / Connectivity Shortcut (Super Admin opens module; others see read-only status) */}
             {effectiveRole === 'super_admin' ? (
               <button
@@ -818,14 +818,14 @@ export function AppShell({
                     ? 'Connected — Open Synchronization & Background Jobs'
                     : 'Offline — Open Offline Sync Queue'
                 }
-                className="min-h-[38px] hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden xl:inline-flex h-8 items-center justify-center gap-1 px-2.5 text-[11px] font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isSyncingOfflineQueue ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
                 ) : isOnline ? (
-                  <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Wifi className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 ) : (
-                  <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 )}
                 <span className="tabular-nums">
                   {!isOnline
@@ -841,15 +841,15 @@ export function AppShell({
               </button>
             ) : (
               <span
-                className="min-h-[38px] hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0"
+                className="hidden xl:inline-flex h-8 items-center justify-center gap-1 px-2.5 text-[11px] font-bold rounded-lg whitespace-nowrap shrink-0"
                 title={isOnline ? 'Connected' : 'Offline Mode Active'}
               >
                 {isSyncingOfflineQueue ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
                 ) : isOnline ? (
-                  <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Wifi className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 ) : (
-                  <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 )}
                 <span className="tabular-nums">
                   {!isOnline
@@ -863,7 +863,7 @@ export function AppShell({
               </span>
             )}
 
-            {/* Minimal Alpha Support Entry Points: CHAT & ASK ALPHA */}
+            {/* Minimal Support & Workspace Entry Points: CHAT, ASK ALPHA & ORG */}
             <button
               type="button"
               onClick={() => handleSelectView('chat')}
@@ -872,14 +872,14 @@ export function AppShell({
               aria-label="Open Chat"
               title="Chat"
               aria-current={activeView === 'chat' ? 'page' : undefined}
-              className="relative min-h-[36px] min-w-[36px] sm:min-h-[38px] sm:min-w-0 px-2 sm:px-2.5 lg:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="relative h-8 w-8 lg:w-auto lg:px-2.5 text-[11px] font-bold rounded-lg inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <MessageSquare className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+              <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden lg:inline">CHAT</span>
               {unreadChatCount > 0 ? (
                 <span
                   data-badge="true"
-                  className="absolute -top-1 -right-1 lg:static min-w-[16px] h-[16px] lg:min-w-[18px] lg:h-[18px] px-1 rounded-full border text-[9px] lg:text-[10px] font-mono tabular-nums font-bold flex items-center justify-center"
+                  className="absolute -top-1 -right-1 lg:static min-w-[15px] h-[15px] px-1 rounded-full border text-[9px] font-mono tabular-nums font-bold flex items-center justify-center"
                 >
                   {unreadChatCount > 99 ? '99+' : unreadChatCount}
                 </span>
@@ -892,11 +892,62 @@ export function AppShell({
               aria-label="Ask Alpha"
               title="Ask Alpha"
               aria-current={activeView === 'ask_alpha' ? 'page' : undefined}
-              className="min-h-[36px] min-w-[36px] sm:min-h-[38px] sm:min-w-0 px-2 sm:px-2.5 lg:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-8 w-8 lg:w-auto lg:px-2.5 text-[11px] font-bold rounded-lg inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden lg:inline">ASK ALPHA</span>
             </button>
+
+            {effectiveRole === 'super_admin' || effectiveRole === 'org_admin' ? (
+              <button
+                type="button"
+                onClick={() =>
+                  handleSelectView(
+                    effectiveRole === 'super_admin'
+                      ? 'organizations'
+                      : 'org_profile',
+                  )
+                }
+                onPointerEnter={() =>
+                  prefetchView(
+                    effectiveRole === 'super_admin'
+                      ? 'organizations'
+                      : 'org_profile',
+                    effectiveRole,
+                  )
+                }
+                onFocus={() =>
+                  prefetchView(
+                    effectiveRole === 'super_admin'
+                      ? 'organizations'
+                      : 'org_profile',
+                    effectiveRole,
+                  )
+                }
+                aria-label={
+                  effectiveRole === 'super_admin'
+                    ? 'Open Organizations'
+                    : 'Open Organization'
+                }
+                title={
+                  effectiveRole === 'super_admin'
+                    ? 'Organizations'
+                    : 'Organization'
+                }
+                aria-current={
+                  activeView ===
+                  (effectiveRole === 'super_admin'
+                    ? 'organizations'
+                    : 'org_profile')
+                    ? 'page'
+                    : undefined
+                }
+                className="h-8 w-8 lg:w-auto lg:px-2.5 text-[11px] font-bold rounded-lg inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden lg:inline">ORG</span>
+              </button>
+            ) : null}
 
             {/* Functional Notification Bell & Popover */}
             <div className="relative" ref={notifPopoverRef}>
@@ -908,13 +959,13 @@ export function AppShell({
                 }}
                 aria-label="Open notifications"
                 aria-expanded={notifPopoverOpen}
-                className="relative min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center rounded-lg cursor-pointer"
+                className="relative h-8 w-8 inline-flex items-center justify-center rounded-lg shrink-0 cursor-pointer"
               >
-                <Bell className="w-4 h-4" aria-hidden="true" />
+                <Bell className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 {totalAlertCount > 0 ? (
                   <span
                     data-badge="true"
-                    className="absolute -top-1 -right-1 min-w-[16px] h-[16px] sm:min-w-[18px] sm:h-[18px] px-1 rounded-full border text-[9px] sm:text-[10px] font-mono tabular-nums font-bold flex items-center justify-center shadow-xs"
+                    className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full border text-[9px] font-mono tabular-nums font-bold flex items-center justify-center shadow-xs"
                   >
                     {totalAlertCount > 99 ? '99+' : totalAlertCount}
                   </span>
@@ -1006,32 +1057,27 @@ export function AppShell({
                 }}
                 aria-expanded={accountMenuOpen}
                 aria-label="Open account menu"
-                className="min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:min-w-0 px-1 sm:pl-1.5 sm:pr-2.5 py-1 rounded-lg flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
+                className="h-8 w-8 xl:w-auto xl:px-2 rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {avatarDataUrl ? (
                   <img
                     src={avatarDataUrl}
                     alt={displayName}
-                    className="w-7 h-7 rounded-full object-cover border border-[var(--m2-border-strong)] shrink-0"
+                    className="w-5 h-5 rounded-full object-cover border border-[var(--m2-border-strong)] shrink-0"
                   />
                 ) : (
                   <span
                     data-badge="true"
-                    className="w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0"
+                    className="w-5 h-5 rounded-full border text-[9px] font-bold flex items-center justify-center shrink-0"
                   >
                     {initials}
                   </span>
                 )}
-                <div className="hidden xl:block text-left max-w-[130px]">
-                  <p className="text-xs font-semibold truncate leading-tight">
-                    {displayName}
-                  </p>
-                  <p className="text-[10px] opacity-85 truncate leading-tight">
-                    {getRoleDisplayLabel(effectiveRole)}
-                  </p>
-                </div>
+                <span className="hidden xl:inline text-[11px] font-bold truncate max-w-[110px]">
+                  {displayName}
+                </span>
                 <ChevronDown
-                  className="hidden sm:block w-3.5 h-3.5 shrink-0"
+                  className="hidden xl:block w-3 h-3 shrink-0"
                   aria-hidden="true"
                 />
               </button>
@@ -1113,9 +1159,11 @@ export function AppShell({
             <button
               type="button"
               onClick={() => void signOutUser()}
-              className="hidden lg:inline-flex min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="Logout"
+              title="Logout"
+              className="hidden lg:inline-flex h-8 px-2.5 text-[11px] font-bold rounded-lg items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Logout</span>
             </button>
           </div>

@@ -1613,14 +1613,14 @@ export async function rejectSubscriptionRequest(input: {
 
 /**
  * Direct Super Admin action from Organization Registry:
- * Requires explicit confirmation AND verified bank payment reference.
+ * Requires explicit confirmation and payment verification; bank transaction reference is optional.
  */
 export async function executeDirectAdminSubscriptionAction(input: {
   organizationId: number;
   actionType: 'RENEWAL' | 'CHANGE_PLAN';
   tierCode: string;
   durationMonths: number;
-  bankTransactionReference: string;
+  bankTransactionReference?: string | null;
   amountPaidCents: number;
   currency: BillingCurrency;
   paymentDate?: Date;
@@ -1648,6 +1648,10 @@ export async function executeDirectAdminSubscriptionAction(input: {
   }
 
   const now = new Date();
+  const normalizedBankRef =
+    input.bankTransactionReference?.trim() ||
+    `DIRECT-ADMIN-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
   const activation = await db.transaction(async (tx) =>
     executeManualSubscriptionActivationTx(tx, {
       organizationId: input.organizationId,
@@ -1655,7 +1659,7 @@ export async function executeDirectAdminSubscriptionAction(input: {
       durationMonths: input.durationMonths as OfficialDurationMonths,
       amountPaidCents: input.amountPaidCents,
       currency: input.currency,
-      bankTransactionReference: input.bankTransactionReference.trim(),
+      bankTransactionReference: normalizedBankRef,
       paymentDate: input.paymentDate ?? now,
       reviewerUserId: input.reviewerUserId,
       reviewerRole: input.reviewerRole,
@@ -1680,7 +1684,7 @@ export async function executeDirectAdminSubscriptionAction(input: {
       tierCode: input.tierCode,
       durationMonths: input.durationMonths,
       approvedMaxUsers: activation.newSub.approvedMaxUsers,
-      bankTransactionReference: input.bankTransactionReference.trim(),
+      bankTransactionReference: input.bankTransactionReference?.trim() || null,
       startsAt: activation.newSub.startsAt?.toISOString() ?? null,
       expiresAt: activation.newSub.expiresAt?.toISOString() ?? null,
       graceExpiresAt: activation.newSub.graceExpiresAt?.toISOString() ?? null,

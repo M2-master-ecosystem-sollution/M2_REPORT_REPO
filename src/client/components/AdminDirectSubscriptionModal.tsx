@@ -34,7 +34,6 @@ export function AdminDirectSubscriptionModal({
   const [durationMonths, setDurationMonths] = useState<number>(1);
   const [currency, setCurrency] = useState<BillingCurrency>('NGN');
   const [amountMajor, setAmountMajor] = useState('');
-  const [bankRef, setBankRef] = useState('');
   const [paymentDate, setPaymentDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
@@ -124,10 +123,6 @@ export function AdminDirectSubscriptionModal({
       setError('Enter the verified bank transfer amount.');
       return;
     }
-    if (bankRef.trim().length < 3) {
-      setError('Enter the verified bank transaction reference.');
-      return;
-    }
     if (!paymentVerified || !confirmed) {
       setError(
         'Confirm both bank payment verification and explicit approval before proceeding.',
@@ -148,7 +143,6 @@ export function AdminDirectSubscriptionModal({
       await apiClient.post(endpoint, {
         tierCode,
         durationMonths: selectedSlot?.durationMonths ?? durationMonths,
-        bankTransactionReference: bankRef.trim(),
         amountPaidCents: Math.round(parsedAmt * 100),
         currency,
         paymentDate,
@@ -343,22 +337,7 @@ export function AdminDirectSubscriptionModal({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Verified Bank Transaction Reference *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={120}
-                    value={bankRef}
-                    onChange={(e) => setBankRef(e.target.value)}
-                    placeholder="e.g. NIP-20261220-001234"
-                    className="w-full min-h-[40px] px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
-                  />
-                </div>
-
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Payment Date
                   </label>

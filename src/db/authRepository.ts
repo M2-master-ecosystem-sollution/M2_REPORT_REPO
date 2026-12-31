@@ -1129,16 +1129,6 @@ export async function updateUserPasswordClearTempFlag(input: {
   try {
     const now = new Date();
     return await db.transaction(async (tx) => {
-      const [targetUser] = await tx
-        .select({ email: users.email })
-        .from(users)
-        .where(eq(users.id, input.userId))
-        .limit(1);
-
-      if (targetUser && isLockedSuperAdminEmail(targetUser.email)) {
-        throw new Error('LOCKED_SUPER_ADMIN_IMMUTABLE');
-      }
-
       await tx
         .insert(userCredentials)
         .values({
@@ -1189,9 +1179,6 @@ export async function updateUserPasswordClearTempFlag(input: {
       return { revokedOtherSessions: revoked.length };
     });
   } catch (error) {
-    if (error instanceof Error && error.message === 'LOCKED_SUPER_ADMIN_IMMUTABLE') {
-      throw error;
-    }
     throw new Error('Failed to update user password.', { cause: error });
   }
 }

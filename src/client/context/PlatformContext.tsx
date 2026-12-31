@@ -287,9 +287,15 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   }, [loadPublicMeta]);
 
   const isAuthenticated = Boolean(passwordSessionToken || firebaseUser);
+  const onboardingGateBlocked = Boolean(
+    principal?.mustChangePassword ||
+      principal?.optionalPasswordChange ||
+      (principal?.platformRole === 'org_admin' &&
+        principal?.termsAcceptanceRequired),
+  );
 
   useEffect(() => {
-    if (!isAuthenticated || !principal || principal.mustChangePassword) {
+    if (!isAuthenticated || !principal || onboardingGateBlocked) {
       return;
     }
     let active = true;
@@ -304,7 +310,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [apiClient, isAuthenticated, principal, activeOrganizationId]);
+  }, [apiClient, isAuthenticated, principal, onboardingGateBlocked, activeOrganizationId]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -527,7 +533,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         !isOnline ||
         !isAuthenticated ||
         !principal ||
-        principal.mustChangePassword ||
+        onboardingGateBlocked ||
         !activeOrganizationId
       ) {
         return null;
@@ -572,6 +578,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       apiClient,
       isAuthenticated,
       isOnline,
+      onboardingGateBlocked,
       principal,
       refreshOfflineSyncCounts,
     ],
@@ -594,7 +601,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       !isOnline ||
       !isAuthenticated ||
       !principal ||
-      principal.mustChangePassword ||
+      onboardingGateBlocked ||
       !activeOrganizationId
     ) {
       return;
@@ -646,6 +653,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     activeOrganizationId,
     isAuthenticated,
     isOnline,
+    onboardingGateBlocked,
     principal,
     triggerOfflineSyncNow,
   ]);

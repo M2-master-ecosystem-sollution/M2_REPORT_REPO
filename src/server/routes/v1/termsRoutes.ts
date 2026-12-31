@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { getOrganizationByIdForUser } from '../../../db/repositories.ts';
 import {
   TermsDomainError,
   checkUserTermsAcceptanceStatus,
@@ -18,6 +19,7 @@ import {
 } from '../../errors/AppError.ts';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 import { extractTrustedClientIp } from '../../services/securityUtils.ts';
+import { generateTermsDocumentPdfBuffer } from '../../services/termsDocumentPdf.ts';
 
 const TermsSectionSchema = z.object({
   id: z.string().trim().min(1).max(64),
@@ -98,6 +100,62 @@ export function createTermsRouter(): Router {
         latestAcceptance: status.latestAcceptance,
         gpsConsentSeparate: true,
       });
+    } catch (err) {
+      next(mapTermsError(err));
+    }
+  });
+
+  router.get('/terms/current/pdf', requireAuth, async (req, res, next) => {
+    try {
+      const principal = req.principal!;
+      const status = await checkUserTermsAcceptanceStatus(
+        Number(principal.userId),
+      );
+      if (!status.activeVersion) {
+        throw new NotFoundError('No active Terms & Conditions document found.');
+      }
+
+      const rawOrgId =
+        req.header('x-organization-id')?.trim() ||
+        status.latestAcceptance?.organizationId ||
+        '';
+      let organizationName: string | null = null;
+      let organizationCode: string | null = null;
+      if (rawOrgId && Number.isInteger(Number(rawOrgId)) && Number(rawOrgId) > 0) {
+        const access = await getOrganizationByIdForUser({
+          organizationId: Number(rawOrgId),
+          userId: Number(principal.userId),
+          platformRole: principal.platformRole,
+        }).catch(() => null);
+        if (access?.authorized) {
+          organizationName = access.organization.name;
+          organizationCode = access.organization.code;
+        }
+      }
+
+      const pdfBuffer = await generateTermsDocumentPdfBuffer({
+        terms: status.activeVersion,
+        acceptance: status.acceptedCurrent ? status.latestAcceptance : null,
+        userDisplayName: principal.displayName ?? null,
+        userEmail: principal.email,
+        assignedUid: principal.assignedUid ?? null,
+        actorRole: principal.platformRole,
+        organizationName,
+        organizationCode,
+      });
+
+      const safeVersion = status.activeVersion.versionCode.replace(
+        /[^A-Za-z0-9._-]/g,
+        '_',
+      );
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="M2-Terms-Conditions-${safeVersion}.pdf"`,
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.status(200).send(pdfBuffer);
     } catch (err) {
       next(mapTermsError(err));
     }

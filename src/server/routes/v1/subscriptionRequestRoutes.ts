@@ -110,8 +110,9 @@ const DirectAdminActionSchema = z.object({
   bankTransactionReference: z
     .string()
     .trim()
-    .min(3, 'Enter the verified bank transaction reference.')
-    .max(120),
+    .max(120)
+    .optional()
+    .nullable(),
   amountPaidCents: z.coerce.number().int().min(100),
   currency: z.enum(['NGN', 'USD']).default('NGN'),
   paymentDate: z.string().trim().optional(),

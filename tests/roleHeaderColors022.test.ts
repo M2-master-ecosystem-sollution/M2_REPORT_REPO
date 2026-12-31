@@ -33,11 +33,11 @@ describe('M2R-SKIN-ROLE-COLORS-022: Permanent Role Header Colors & Global Skin I
       colorName: 'Permanent Yellow',
     },
     org_admin: {
-      bg: '#0B2E59',
+      bg: '#B54848',
       text: '#FFFFFF',
       icon: '#FFFFFF',
       label: 'TEAM ADMIN',
-      colorName: 'Permanent Dark Blue',
+      colorName: 'Permanent Soft Red',
     },
     org_user: {
       bg: '#14532D',
@@ -66,7 +66,7 @@ describe('M2R-SKIN-ROLE-COLORS-022: Permanent Role Header Colors & Global Skin I
   it('verifies WCAG AA (>= 4.5:1) contrast for pure white #FFFFFF text & icons on all three permanent role colors', () => {
     const ratios = {
       super_admin: getContrastRatio('#111827', '#FACC15'),
-      org_admin: getContrastRatio('#FFFFFF', '#0B2E59'),
+      org_admin: getContrastRatio('#FFFFFF', '#B54848'),
       org_user: getContrastRatio('#FFFFFF', '#14532D'),
     };
     expect(ratios.super_admin).toBeGreaterThanOrEqual(4.5);
@@ -108,7 +108,7 @@ describe('M2R-SKIN-ROLE-COLORS-022: Permanent Role Header Colors & Global Skin I
     expect(css).toContain('--m2-role-header-bg: #FACC15;');
     expect(css).toContain('--m2-role-header-text: #111827;');
     expect(css).toContain('[data-role-header="org_admin"]');
-    expect(css).toContain('--m2-role-header-bg: #0B2E59;');
+    expect(css).toContain('--m2-role-header-bg: #B54848;');
     expect(css).toContain('[data-role-header="org_user"]');
     expect(css).toContain('--m2-role-header-bg: #14532D;');
     expect(css).toContain('[data-m2-mode="dark"] [data-role-header]');
