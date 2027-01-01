@@ -128,11 +128,14 @@ const DirectCreateUserSchema = z
   })
   .superRefine((val, ctx) => {
     if (val.emergencyCredentials) {
-      if (!val.loginId || val.loginId.trim().length < 3) {
+      if (
+        (!val.displayName || val.displayName.trim().length < 2) &&
+        (!val.loginId || val.loginId.trim().length < 3)
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'A generated Username is required.',
-          path: ['loginId'],
+          message: 'Please enter the user name (at least 2 characters).',
+          path: ['displayName'],
         });
       }
       if (val.sendActivationInvite) {
@@ -143,10 +146,10 @@ const DirectCreateUserSchema = z
         });
       }
       const pwd = val.password ?? '';
-      if (pwd.length > 0 && pwd !== DEFAULT_INITIAL_PASSWORD && pwd.length < 10) {
+      if (pwd.length > 0 && pwd.length < 4) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `Use default password ${DEFAULT_INITIAL_PASSWORD} or enter a custom password of at least 10 characters.`,
+          message: `Password must be at least 4 characters.`,
           path: ['password'],
         });
       }
@@ -166,16 +169,16 @@ const DirectCreateUserSchema = z
       });
     }
     const pwd = val.password ?? '';
-    if (pwd.length > 0 && pwd.length < 10) {
+    if (pwd.length > 0 && pwd.length < 4) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Password must be at least 10 characters.',
+        message: 'Password must be at least 4 characters.',
         path: ['password'],
       });
     } else if (!pwd && !val.issueTemporaryPassword && !val.sendActivationInvite) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Password must be at least 10 characters.',
+        message: 'Password must be at least 4 characters.',
         path: ['password'],
       });
     }
@@ -281,10 +284,10 @@ const ProvisionTeamAdminSchema = z
       });
     }
     const pwd = val.password ?? '';
-    if (pwd.length > 0 && pwd !== DEFAULT_INITIAL_PASSWORD && pwd.length < 10) {
+    if (pwd.length > 0 && pwd.length < 4) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `Use default password ${DEFAULT_INITIAL_PASSWORD} or a custom password of at least 10 characters.`,
+        message: 'Password must be at least 4 characters.',
         path: ['password'],
       });
     }
@@ -297,16 +300,16 @@ const AdminDirectPasswordResetSchema = z
   })
   .superRefine((val, ctx) => {
     const pwd = val.newPassword ?? '';
-    if (pwd.length > 0 && pwd !== DEFAULT_INITIAL_PASSWORD && pwd.length < 10) {
+    if (pwd.length > 0 && pwd.length < 4) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `Use default password ${DEFAULT_INITIAL_PASSWORD} or a custom password of at least 10 characters.`,
+        message: 'Password must be at least 4 characters.',
         path: ['newPassword'],
       });
     } else if (!pwd && !val.issueTemporaryPassword) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `Use default password ${DEFAULT_INITIAL_PASSWORD} or a custom password of at least 10 characters.`,
+        message: `Use default password ${DEFAULT_INITIAL_PASSWORD} or a password of at least 4 characters.`,
         path: ['newPassword'],
       });
     }
@@ -997,7 +1000,7 @@ export function createUserManagementRouter(options: {
           const parsedDirect = AdminDirectPasswordResetSchema.safeParse(req.body);
           if (!parsedDirect.success) {
             throw new ValidationError(
-              'Please provide a strong password (at least 10 characters) or issue a temporary password.',
+              'Please provide a password of at least 4 characters or issue a temporary password.',
               parsedDirect.error.issues.map((issue) => ({
                 field: issue.path.join('.'),
                 message: issue.message,
@@ -1446,7 +1449,7 @@ export function createUserManagementRouter(options: {
         const parsed = ProvisionTeamAdminSchema.safeParse(req.body);
         if (!parsed.success) {
           throw new ValidationError(
-            `Please provide a valid organization, Login ID, and password (default ${DEFAULT_INITIAL_PASSWORD} or at least 10 characters).`,
+            `Please provide a valid organization, Login ID, and password (default ${DEFAULT_INITIAL_PASSWORD} or at least 4 characters).`,
             parsed.error.issues.map((issue) => ({
               field: issue.path.join('.'),
               message: issue.message,
@@ -1493,7 +1496,7 @@ export function createUserManagementRouter(options: {
         const parsed = AdminDirectPasswordResetSchema.safeParse(req.body);
         if (!parsed.success) {
           throw new ValidationError(
-            'Please provide a strong password (at least 10 characters) or issue a temporary password.',
+            'Please provide a password of at least 4 characters or issue a temporary password.',
             parsed.error.issues.map((issue) => ({
               field: issue.path.join('.'),
               message: issue.message,

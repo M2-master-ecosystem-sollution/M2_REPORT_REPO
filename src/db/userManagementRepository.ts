@@ -55,7 +55,9 @@ import {
   allocateNextMemberUidTx,
   allocateNextTeamAdminUidTx,
   canonicalizeM2Username,
+  ensureOrganizationIdentityCodeTx,
   isUidTakenTx,
+  parseUserIdentityUid,
 } from '../server/services/uidService.ts';
 import type { PaginatedResult } from '../shared/types/common.ts';
 import {
@@ -710,16 +712,19 @@ export async function addUserDirectlyToOrganization(input: {
   );
 
   if (useEmergencyCredentials) {
-    if (!normalizedLoginId || normalizedLoginId.length < 3) {
-      throw new UserDomainError(
-        'INVALID_OPERATION',
-        'A generated Username is required.',
-      );
-    }
     if (input.sendActivationInvite) {
       throw new UserDomainError(
         'INVALID_OPERATION',
         'Direct user creation cannot use an activation link.',
+      );
+    }
+    if (
+      (!input.displayName || input.displayName.trim().length < 2) &&
+      (!normalizedLoginId || normalizedLoginId.length < 3)
+    ) {
+      throw new UserDomainError(
+        'INVALID_OPERATION',
+        'Please enter the user name (at least 2 characters).',
       );
     }
   }
@@ -739,9 +744,13 @@ export async function addUserDirectlyToOrganization(input: {
     );
   }
 
+  const emailFallbackKey =
+    normalizedLoginId ?? `emg-${crypto.randomBytes(6).toString('hex')}`;
   const rawEmail =
     input.email?.trim() ||
-    (normalizedLoginId ? `${normalizedLoginId}@team.m2report.local` : '');
+    (useEmergencyCredentials || normalizedLoginId
+      ? `${emailFallbackKey}@team.m2report.local`
+      : '');
   if (!rawEmail) {
     throw new UserDomainError(
       'INVALID_OPERATION',
@@ -791,7 +800,7 @@ export async function addUserDirectlyToOrganization(input: {
     usesOptionalDefaultPassword = isDefaultPwd || (useEmergencyCredentials && isDefaultPwd);
 
     generatedTempPassword =
-      isTempCredential || useEmergencyCredentials || isDefaultPwd || (!hasCustomPassword && isTeamAdminRole)
+      isTempCredential || (useEmergencyCredentials && !hasCustomPassword) || isDefaultPwd || (!hasCustomPassword && isTeamAdminRole)
         ? rawPasswordToHash
         : undefined;
 
@@ -898,25 +907,84 @@ export async function addUserDirectlyToOrganization(input: {
     } else {
       let assignedUid: string;
       let effectiveLoginId: string;
+      let allocatedOrgCode: string | null = null;
+      let allocatedSerial: number | null = null;
+
       if (useEmergencyCredentials && normalizedLoginId) {
-        const canonicalUid = canonicalizeM2Username(
-          input.loginId?.trim() || normalizedLoginId,
+        const authoritativeOrgCode = await ensureOrganizationIdentityCodeTx(
+          tx,
+          input.organizationId,
         );
-        const taken = await isUidTakenTx(tx, canonicalUid);
-        if (taken) {
-          throw new UserDomainError(
-            'LOGIN_ID_ALREADY_EXISTS',
-            'This Username is already assigned. Please generate a new one.',
+        const parsedV2 = parseUserIdentityUid(input.loginId?.trim() || normalizedLoginId);
+        if (parsedV2.valid && parsedV2.orgIdentityCode && parsedV2.canonicalUid) {
+          if (parsedV2.orgIdentityCode !== authoritativeOrgCode) {
+            throw new UserDomainError(
+              'INVALID_OPERATION',
+              'Provided UID does not belong to this organization.',
+            );
+          }
+          const taken = await isUidTakenTx(tx, parsedV2.canonicalUid);
+          if (taken) {
+            throw new UserDomainError(
+              'LOGIN_ID_ALREADY_EXISTS',
+              'This UID is already assigned. Please generate a new one.',
+            );
+          }
+          assignedUid = parsedV2.canonicalUid;
+          effectiveLoginId = parsedV2.canonicalUid.toLowerCase();
+          allocatedOrgCode = authoritativeOrgCode;
+          allocatedSerial = parsedV2.serial ?? null;
+          if (allocatedSerial !== null) {
+            await tx
+              .update(organizations)
+              .set({
+                userUidNextSerial: Math.max(
+                  Number(org.userUidNextSerial || 1),
+                  allocatedSerial + 1,
+                ),
+                updatedAt: now,
+              })
+              .where(eq(organizations.id, input.organizationId));
+          }
+        } else {
+          // Reject manually forged/cross-org M2-*-USER-* strings or arbitrary legacy spoofing
+          const looksLikeM2UserUid = /^M2-.*-USER-/i.test(
+            input.loginId?.trim() || normalizedLoginId,
           );
+          if (looksLikeM2UserUid) {
+            throw new UserDomainError(
+              'INVALID_OPERATION',
+              'Invalid UID format. Use the central UID generator.',
+            );
+          }
+          const canonicalUid = canonicalizeM2Username(
+            input.loginId?.trim() || normalizedLoginId,
+          );
+          const taken = await isUidTakenTx(tx, canonicalUid);
+          if (taken) {
+            throw new UserDomainError(
+              'LOGIN_ID_ALREADY_EXISTS',
+              'This Username is already assigned. Please generate a new one.',
+            );
+          }
+          assignedUid = canonicalUid;
+          effectiveLoginId = normalizedLoginId;
+          allocatedOrgCode = authoritativeOrgCode;
         }
-        assignedUid = canonicalUid;
-        effectiveLoginId = normalizedLoginId;
       } else {
         const uidAlloc = await allocateNextMemberUidTx(tx, input.organizationId);
         assignedUid = uidAlloc.assignedUid;
         effectiveLoginId =
-          normalizedLoginId ?? uidAlloc.assignedUid.toLowerCase();
+          normalizedLoginId && !useEmergencyCredentials
+            ? normalizedLoginId
+            : uidAlloc.assignedUid.toLowerCase();
+        allocatedOrgCode = uidAlloc.orgIdentityCode;
+        allocatedSerial = uidAlloc.serial;
       }
+
+      const finalUserEmail =
+        input.email?.trim().toLowerCase() ||
+        `${effectiveLoginId.replace(/[^a-z0-9._@-]/g, '')}@team.m2report.local`;
 
       const [insertedUser] = await tx
         .insert(users)
@@ -924,7 +992,7 @@ export async function addUserDirectlyToOrganization(input: {
           uid: `local_${crypto.randomUUID()}`,
           loginId: effectiveLoginId,
           assignedUid,
-          email: normalizedEmail,
+          email: finalUserEmail,
           displayName: input.displayName?.trim() || null,
           platformRole: input.memberRole,
           accountStatus: useActivationInviteFlow ? 'pending_activation' : 'active',
@@ -932,6 +1000,27 @@ export async function addUserDirectlyToOrganization(input: {
         .returning();
 
       targetUser = insertedUser;
+
+      if (useEmergencyCredentials) {
+        const regRefSuffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+        const regRefCode = allocatedOrgCode ?? 'ORG';
+        const regRefSerial =
+          allocatedSerial !== null
+            ? String(allocatedSerial).padStart(3, '0')
+            : 'EMG';
+        await tx.insert(userRegistrationRequests).values({
+          requestReference: `EMG-${regRefCode}-${regRefSerial}-${regRefSuffix}`,
+          organizationId: input.organizationId,
+          fullName: input.displayName?.trim() || assignedUid,
+          email: finalUserEmail,
+          phoneNumber: 'N/A',
+          status: 'APPROVED',
+          assignedUid,
+          createdUserId: targetUser.id,
+          reviewedByUserId: input.actorUserId,
+          reviewedAt: now,
+        });
+      }
 
       if (!useActivationInviteFlow && passwordHash) {
         await tx.insert(userCredentials).values({
@@ -2365,17 +2454,30 @@ export async function updateOrgMemberDetailsAndStatus(input: {
       }
     }
 
-    if (normalizedAssignedUid) {
-      const [dupUid] = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.assignedUid, normalizedAssignedUid))
-        .limit(1);
-      if (dupUid && dupUid.id !== row.user.id) {
+    if (normalizedAssignedUid !== undefined) {
+      const existingUid = row.user.assignedUid?.trim() || null;
+      if (
+        existingUid &&
+        (!normalizedAssignedUid ||
+          normalizedAssignedUid.toUpperCase() !== existingUid.toUpperCase())
+      ) {
         throw new UserDomainError(
-          'LOGIN_ID_ALREADY_EXISTS',
-          'This Assigned UID is already assigned to another account.',
+          'INVALID_OPERATION',
+          'User UID is permanent and immutable after issuance.',
         );
+      }
+      if (normalizedAssignedUid) {
+        const [dupUid] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.assignedUid, normalizedAssignedUid))
+          .limit(1);
+        if (dupUid && dupUid.id !== row.user.id) {
+          throw new UserDomainError(
+            'LOGIN_ID_ALREADY_EXISTS',
+            'This Assigned UID is already assigned to another account.',
+          );
+        }
       }
     }
 

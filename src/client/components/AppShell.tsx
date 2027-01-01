@@ -39,8 +39,6 @@ import {
   UserCircle2,
   Users,
   Wallet,
-  Wifi,
-  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -146,11 +144,6 @@ export function AppShell({
     modules,
     signOutUser,
     isOnline,
-    pendingOfflineCount,
-    requiresReviewOfflineCount,
-    isSyncingOfflineQueue,
-    offlineSyncNotice,
-    clearOfflineSyncNotice,
   } = usePlatform();
 
   const {
@@ -464,10 +457,7 @@ export function AppShell({
     principal?.loginId,
     principal?.email,
   );
-  const totalAlertCount =
-    unreadNotifications +
-    (requiresReviewOfflineCount > 0 ? requiresReviewOfflineCount : 0) +
-    (!isOnline && pendingOfflineCount > 0 ? 1 : 0);
+  const totalAlertCount = unreadNotifications;
 
   const renderSidebar = (isMobileDrawer: boolean) => {
     const collapsed = !isMobileDrawer && sidebarCollapsed;
@@ -808,61 +798,6 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* Sync / Connectivity Shortcut (Super Admin opens module; others see read-only status) */}
-            {effectiveRole === 'super_admin' ? (
-              <button
-                type="button"
-                onClick={() => handleSelectView('sync_jobs')}
-                title={
-                  isOnline
-                    ? 'Connected — Open Synchronization & Background Jobs'
-                    : 'Offline — Open Offline Sync Queue'
-                }
-                className="hidden xl:inline-flex h-8 items-center justify-center gap-1 px-2.5 text-[11px] font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {isSyncingOfflineQueue ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-                ) : isOnline ? (
-                  <Wifi className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span className="tabular-nums">
-                  {!isOnline
-                    ? pendingOfflineCount > 0
-                      ? `Offline (${pendingOfflineCount})`
-                      : 'Offline'
-                    : isSyncingOfflineQueue
-                      ? 'Syncing...'
-                      : pendingOfflineCount + requiresReviewOfflineCount > 0
-                        ? `Sync (${pendingOfflineCount + requiresReviewOfflineCount})`
-                        : 'Online'}
-                </span>
-              </button>
-            ) : (
-              <span
-                className="hidden xl:inline-flex h-8 items-center justify-center gap-1 px-2.5 text-[11px] font-bold rounded-lg whitespace-nowrap shrink-0"
-                title={isOnline ? 'Connected' : 'Offline Mode Active'}
-              >
-                {isSyncingOfflineQueue ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-                ) : isOnline ? (
-                  <Wifi className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span className="tabular-nums">
-                  {!isOnline
-                    ? pendingOfflineCount > 0
-                      ? `Offline (${pendingOfflineCount})`
-                      : 'Offline'
-                    : isSyncingOfflineQueue
-                      ? 'Syncing...'
-                      : 'Online'}
-                </span>
-              </span>
-            )}
-
             {/* Minimal Support & Workspace Entry Points: CHAT, ASK ALPHA & ORG */}
             <button
               type="button"
@@ -992,25 +927,6 @@ export function AppShell({
                   </div>
 
                   <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-                    {!isOnline || pendingOfflineCount > 0 ? (
-                      <div className="px-4 py-3 bg-amber-50/70 text-xs text-amber-950 flex items-center justify-between gap-2">
-                        <span className="tabular-nums">
-                          {!isOnline
-                            ? 'Offline mode active.'
-                            : `${pendingOfflineCount} offline draft(s) queued.`}
-                        </span>
-                        {effectiveRole === 'super_admin' ? (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectView('sync_jobs')}
-                            className="px-2.5 py-1 rounded-md text-xs font-semibold shrink-0 cursor-pointer"
-                          >
-                            Sync
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-
                     {notifications.length === 0 ? (
                       <p className="p-4 text-xs text-slate-500">
                         No unread workflow notifications.
@@ -1168,53 +1084,6 @@ export function AppShell({
             </button>
           </div>
         </header>
-
-        {!isOnline ? (
-          <div
-            role="status"
-            className="shrink-0 bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs font-medium text-amber-900 flex items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <WifiOff
-                className="w-4 h-4 text-amber-700 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
-                Offline Mode — Cached forms and local drafts remain protected locally and will queue for sync when reconnected.
-              </span>
-            </div>
-            {pendingOfflineCount > 0 && effectiveRole === 'super_admin' ? (
-              <button
-                type="button"
-                data-role-plain="true"
-                onClick={() => handleSelectView('sync_jobs')}
-                className="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Queue ({pendingOfflineCount})
-              </button>
-            ) : pendingOfflineCount > 0 ? (
-              <span className="px-2.5 py-1 rounded bg-amber-100 text-amber-950 font-semibold whitespace-nowrap shrink-0 tabular-nums">
-                Queued: {pendingOfflineCount}
-              </span>
-            ) : null}
-          </div>
-        ) : offlineSyncNotice ? (
-          <div
-            role="status"
-            className="shrink-0 bg-emerald-50 border-b border-emerald-200 px-4 sm:px-6 py-2 text-xs font-medium text-emerald-900 flex items-center justify-between gap-3"
-          >
-            <span>{offlineSyncNotice}</span>
-            <button
-              type="button"
-              data-role-plain="true"
-              onClick={clearOfflineSyncNotice}
-              aria-label="Dismiss sync notification"
-              className="p-1 text-emerald-800 hover:text-emerald-950 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
 
         {isPreviewing ? (
           <div

@@ -817,6 +817,102 @@ export async function syncSingleDraft(input: {
 }
 
 /**
+ * Safely recovers any drafts or queue operations left stuck in SYNCING after
+ * an unexpected app close, browser reload, or network drop mid-request.
+ * Preserves clientSubmissionId and idempotencyKey so retries cannot duplicate.
+ */
+export async function recoverInterruptedSyncOperations(input: {
+  store?: CollectOfflineStorageBackend;
+  organizationId: string;
+  userId?: string;
+  staleAfterMs?: number;
+}): Promise<number> {
+  const store = input.store ?? getDefaultCollectOfflineStore();
+  const staleAfterMs = input.staleAfterMs ?? 90_000;
+  const nowMs = Date.now();
+  const drafts = await store.listDraftsForOrg(
+    input.organizationId,
+    input.userId,
+  );
+  let recovered = 0;
+
+  for (const draft of drafts) {
+    if (draft.syncState !== 'SYNCING') continue;
+    const updatedMs = new Date(draft.updatedAt).getTime();
+    if (!Number.isFinite(updatedMs) || nowMs - updatedMs >= staleAfterMs) {
+      const restored: CollectLocalDraft = {
+        ...draft,
+        syncState: 'PENDING',
+        nextRetryAt: null,
+        updatedAt: new Date(nowMs).toISOString(),
+      };
+      await store.putDraft(restored);
+      await upsertSyncOperationForDraft({
+        store,
+        draft: restored,
+        statusOverride: 'PENDING',
+      });
+      recovered += 1;
+    }
+  }
+
+  const ops = await store.listSyncOperationsForOrg(
+    input.organizationId,
+    input.userId,
+  );
+  for (const op of ops) {
+    if (op.status !== 'SYNCING') continue;
+    const updatedMs = new Date(op.updatedAt).getTime();
+    if (!Number.isFinite(updatedMs) || nowMs - updatedMs >= staleAfterMs) {
+      await store.putSyncOperation({
+        ...op,
+        status: 'PENDING',
+        nextRetryAt: null,
+        updatedAt: new Date(nowMs).toISOString(),
+      });
+      recovered += 1;
+    }
+  }
+
+  return recovered;
+}
+
+/**
+ * Computes the earliest delay (in ms) until the next pending or failed draft
+ * is eligible for background synchronization. Returns null if no work is queued.
+ */
+export async function getNextPendingRetryDelayMs(input: {
+  store?: CollectOfflineStorageBackend;
+  organizationId: string;
+  userId?: string;
+}): Promise<number | null> {
+  const store = input.store ?? getDefaultCollectOfflineStore();
+  const drafts = await store.listDraftsForOrg(
+    input.organizationId,
+    input.userId,
+  );
+  const nowMs = Date.now();
+  let earliestMs: number | null = null;
+
+  for (const draft of drafts) {
+    if (draft.syncState === 'PENDING') {
+      return 0;
+    }
+    if (draft.syncState === 'FAILED') {
+      const retryMs = draft.nextRetryAt
+        ? new Date(draft.nextRetryAt).getTime()
+        : nowMs;
+      const delay = Math.max(0, retryMs - nowMs);
+      if (earliestMs === null || delay < earliestMs) {
+        earliestMs = delay;
+      }
+    }
+  }
+
+  return earliestMs;
+}
+
+/**
  * Resumable chunked/batched queue execution:
  * - Processes items in bounded chunks (default 5) using `/sync/queue/batch` after staging attachments
  * - Reports live progress via `onProgress`

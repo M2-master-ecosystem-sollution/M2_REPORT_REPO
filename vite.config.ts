@@ -11,7 +11,7 @@ export default defineConfig(({command}) => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'prompt',
+        registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         devOptions: {
           // Development preview skips SW registration to prevent stale cached modules;

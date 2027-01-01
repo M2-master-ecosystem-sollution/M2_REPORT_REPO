@@ -40,6 +40,17 @@ interface DeviceKeyEntry {
   readonly createdAt: string;
 }
 
+interface StoredReadCacheEntry {
+  readonly cacheKey: string;
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly logicalKey: string;
+  readonly plainJson?: string;
+  readonly encryptedPayload?: EncryptedDraftEnvelope;
+  readonly cachedAt: string;
+  readonly expiresAtMs: number;
+}
+
 interface M2CollectIDBSchema extends DBSchema {
   cachedForms: {
     key: string;
@@ -72,6 +83,11 @@ interface M2CollectIDBSchema extends DBSchema {
   deviceKeys: {
     key: string;
     value: DeviceKeyEntry;
+  };
+  readCache: {
+    key: string;
+    value: StoredReadCacheEntry;
+    indexes: { 'by-org-user': [string, string] };
   };
 }
 
@@ -122,10 +138,26 @@ export interface CollectOfflineStorageBackend {
 
   getSyncMeta(key: string): Promise<string | null>;
   setSyncMeta(key: string, value: string): Promise<void>;
+
+  getCachedRead<T>(
+    organizationId: string,
+    userId: string,
+    key: string,
+  ): Promise<T | null>;
+  putCachedRead<T>(
+    organizationId: string,
+    userId: string,
+    key: string,
+    value: T,
+    ttlMs?: number,
+  ): Promise<void>;
+  clearReadCacheForUser(organizationId: string, userId: string): Promise<void>;
 }
 
 const DB_NAME = 'm2-collect-offline';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const MAX_READ_CACHE_ENTRIES_PER_USER = 60;
+const DEFAULT_READ_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const DEVICE_KEY_ID = 'collect-local-draft-aes-gcm-v1';
 
 let dbPromise: Promise<IDBPDatabase<M2CollectIDBSchema>> | null = null;
@@ -174,6 +206,12 @@ function getCollectDb(): Promise<IDBPDatabase<M2CollectIDBSchema>> {
         }
         if (!db.objectStoreNames.contains('deviceKeys')) {
           db.createObjectStore('deviceKeys', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('readCache')) {
+          const cacheStore = db.createObjectStore('readCache', {
+            keyPath: 'cacheKey',
+          });
+          cacheStore.createIndex('by-org-user', ['organizationId', 'userId']);
         }
       },
     });
@@ -504,6 +542,118 @@ export function createIndexedDbCollectStore(): CollectOfflineStorageBackend {
         updatedAt: new Date().toISOString(),
       });
     },
+
+    async getCachedRead<T>(organizationId: string, userId: string, key: string) {
+      const db = await getCollectDb();
+      const cacheKey = `${organizationId}::${userId}::${key}`;
+      const entry = await db.get('readCache', cacheKey);
+      if (!entry) return null;
+      if (entry.organizationId !== organizationId || entry.userId !== userId) {
+        return null;
+      }
+      if (entry.expiresAtMs <= Date.now()) {
+        await db.delete('readCache', cacheKey).catch(() => undefined);
+        return null;
+      }
+      try {
+        if (entry.encryptedPayload) {
+          const cryptoKey = await getOrCreateDeviceDraftKey(db);
+          if (!cryptoKey) return null;
+          const iv = base64ToBytes(entry.encryptedPayload.ivBase64);
+          const cipherBytes = base64ToBytes(entry.encryptedPayload.cipherBase64);
+          const plainBuf = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: iv as unknown as BufferSource },
+            cryptoKey,
+            cipherBytes as unknown as BufferSource,
+          );
+          return JSON.parse(new TextDecoder().decode(plainBuf)) as T;
+        }
+        return entry.plainJson ? (JSON.parse(entry.plainJson) as T) : null;
+      } catch {
+        return null;
+      }
+    },
+
+    async putCachedRead<T>(
+      organizationId: string,
+      userId: string,
+      key: string,
+      value: T,
+      ttlMs = DEFAULT_READ_CACHE_TTL_MS,
+    ) {
+      const db = await getCollectDb();
+      const cacheKey = `${organizationId}::${userId}::${key}`;
+      const json = JSON.stringify(value);
+      const nowMs = Date.now();
+      const record: StoredReadCacheEntry = {
+        cacheKey,
+        organizationId,
+        userId,
+        logicalKey: key,
+        cachedAt: new Date(nowMs).toISOString(),
+        expiresAtMs: nowMs + Math.max(1_000, ttlMs),
+      };
+
+      const cryptoKey = await getOrCreateDeviceDraftKey(db);
+      if (cryptoKey) {
+        try {
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const encoded = new TextEncoder().encode(json);
+          const cipherBuf = await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv },
+            cryptoKey,
+            encoded,
+          );
+          await db.put('readCache', {
+            ...record,
+            encryptedPayload: {
+              alg: 'AES-GCM-256',
+              ivBase64: bytesToBase64(iv),
+              cipherBase64: bytesToBase64(new Uint8Array(cipherBuf)),
+            },
+          });
+        } catch {
+          await db.put('readCache', { ...record, plainJson: json });
+        }
+      } else {
+        await db.put('readCache', { ...record, plainJson: json });
+      }
+
+      // Lightweight pruning: expire stale entries and cap cache size per org/user
+      const rows = await db.getAllFromIndex('readCache', 'by-org-user', [
+        organizationId,
+        userId,
+      ]);
+      const valid: StoredReadCacheEntry[] = [];
+      for (const r of rows) {
+        if (r.expiresAtMs <= nowMs) {
+          await db.delete('readCache', r.cacheKey).catch(() => undefined);
+        } else {
+          valid.push(r);
+        }
+      }
+      if (valid.length > MAX_READ_CACHE_ENTRIES_PER_USER) {
+        valid.sort((a, b) => a.cachedAt.localeCompare(b.cachedAt));
+        const toDrop = valid.slice(
+          0,
+          valid.length - MAX_READ_CACHE_ENTRIES_PER_USER,
+        );
+        for (const drop of toDrop) {
+          await db.delete('readCache', drop.cacheKey).catch(() => undefined);
+        }
+      }
+    },
+
+    async clearReadCacheForUser(organizationId: string, userId: string) {
+      const db = await getCollectDb();
+      const rows = await db.getAllFromIndex('readCache', 'by-org-user', [
+        organizationId,
+        userId,
+      ]);
+      for (const r of rows) {
+        await db.delete('readCache', r.cacheKey).catch(() => undefined);
+      }
+    },
   };
 }
 
@@ -517,6 +667,16 @@ export function createMemoryCollectStore(): CollectOfflineStorageBackend {
   const syncQueue = new Map<string, OfflineSyncOperation>();
   const attachments = new Map<string, CollectStagedAttachment>();
   const syncMeta = new Map<string, CollectSyncMetaEntry>();
+  const readCache = new Map<
+    string,
+    {
+      organizationId: string;
+      userId: string;
+      json: string;
+      cachedAt: string;
+      expiresAtMs: number;
+    }
+  >();
 
   return {
     async getCachedForm(cacheKey) {
@@ -657,6 +817,69 @@ export function createMemoryCollectStore(): CollectOfflineStorageBackend {
         value,
         updatedAt: new Date().toISOString(),
       });
+    },
+
+    async getCachedRead<T>(organizationId: string, userId: string, key: string) {
+      const cacheKey = `${organizationId}::${userId}::${key}`;
+      const entry = readCache.get(cacheKey);
+      if (!entry) return null;
+      if (entry.organizationId !== organizationId || entry.userId !== userId) {
+        return null;
+      }
+      if (entry.expiresAtMs <= Date.now()) {
+        readCache.delete(cacheKey);
+        return null;
+      }
+      try {
+        return JSON.parse(entry.json) as T;
+      } catch {
+        return null;
+      }
+    },
+
+    async putCachedRead<T>(
+      organizationId: string,
+      userId: string,
+      key: string,
+      value: T,
+      ttlMs = DEFAULT_READ_CACHE_TTL_MS,
+    ) {
+      const nowMs = Date.now();
+      const cacheKey = `${organizationId}::${userId}::${key}`;
+      readCache.set(cacheKey, {
+        organizationId,
+        userId,
+        json: JSON.stringify(value),
+        cachedAt: new Date(nowMs).toISOString(),
+        expiresAtMs: nowMs + Math.max(1_000, ttlMs),
+      });
+
+      const matching: Array<[string, string]> = [];
+      for (const [k, v] of readCache.entries()) {
+        if (v.expiresAtMs <= nowMs) {
+          readCache.delete(k);
+        } else if (v.organizationId === organizationId && v.userId === userId) {
+          matching.push([k, v.cachedAt]);
+        }
+      }
+      if (matching.length > MAX_READ_CACHE_ENTRIES_PER_USER) {
+        matching.sort((a, b) => a[1].localeCompare(b[1]));
+        for (
+          let i = 0;
+          i < matching.length - MAX_READ_CACHE_ENTRIES_PER_USER;
+          i += 1
+        ) {
+          readCache.delete(matching[i][0]);
+        }
+      }
+    },
+
+    async clearReadCacheForUser(organizationId: string, userId: string) {
+      for (const [k, v] of readCache.entries()) {
+        if (v.organizationId === organizationId && v.userId === userId) {
+          readCache.delete(k);
+        }
+      }
     },
   };
 }

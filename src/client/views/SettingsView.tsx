@@ -134,8 +134,8 @@ export default function SettingsView({
       setError('Enter your current password.');
       return;
     }
-    if (newPassword.length < 10) {
-      setError('New password must be at least 10 characters.');
+    if (newPassword.length < 4) {
+      setError('New password must be at least 4 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -390,7 +390,7 @@ export default function SettingsView({
                   htmlFor="settings-new-pwd"
                   className="block text-xs font-medium text-slate-700 mb-1"
                 >
-                  New Password (minimum 10 characters)
+                  New Password (minimum 4 characters, any combination)
                 </label>
                 <input
                   id="settings-new-pwd"
@@ -400,6 +400,11 @@ export default function SettingsView({
                   autoComplete="new-password"
                   className="w-full min-h-[42px] px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
                 />
+                {newPassword.length >= 4 && newPassword.length < 8 ? (
+                  <p className="mt-1 text-[11px] text-amber-700">
+                    Short passwords are easier to guess. You may still use it, or choose 8+ characters for better protection.
+                  </p>
+                ) : null}
               </div>
 
               <div>

@@ -435,8 +435,8 @@ export default function PersonnelCredentialsView() {
       setError('Enter your current password.');
       return;
     }
-    if (newPassword.length < 10) {
-      setError('New password must be at least 10 characters.');
+    if (newPassword.length < 4) {
+      setError('New password must be at least 4 characters.');
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -499,8 +499,8 @@ export default function PersonnelCredentialsView() {
       setError('Enter a valid password reset token.');
       return;
     }
-    if (resetNewPassword.length < 10) {
-      setError('New password must be at least 10 characters.');
+    if (resetNewPassword.length < 4) {
+      setError('New password must be at least 4 characters.');
       return;
     }
     if (resetNewPassword !== resetConfirmPassword) {

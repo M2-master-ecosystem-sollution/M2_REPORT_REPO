@@ -70,6 +70,7 @@ import {
 import {
   allocateNextTeamAdminUidTx,
   deriveOrgPrefixFromCode,
+  reserveOrgIdentityCodeTx,
   reserveOrganizationUidTx,
   updateOrganizationPrefixTx,
 } from '../server/services/uidService.ts';
@@ -572,6 +573,7 @@ export async function registerOrganizationWithInitialAdmin(input: {
       const reservedOrgUid = await reserveOrganizationUidTx(tx, {
         prefix: resolvedPrefix,
       });
+      const reservedOrgIdentityCode = await reserveOrgIdentityCodeTx(tx);
 
       let adminUser: typeof users.$inferSelect | undefined;
       let initialAdminCreatedNew = false;
@@ -640,9 +642,11 @@ export async function registerOrganizationWithInitialAdmin(input: {
         .insert(organizations)
         .values({
           code: normalizedCode,
+          orgIdentityCode: reservedOrgIdentityCode,
           orgPrefix: reservedOrgUid.orgPrefix,
           orgUid: reservedOrgUid.orgUid,
           uidNextSerial: reservedOrgUid.nextSerial,
+          userUidNextSerial: 1,
           slug: normalizedSlug,
           name: input.name.trim(),
           contactEmail: normalizedContactEmail,

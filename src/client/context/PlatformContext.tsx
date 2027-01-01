@@ -38,6 +38,10 @@ import {
   googleAuthProvider,
   googleFormsAuthProvider,
 } from '../lib/firebase.ts';
+import {
+  isNetworkOfflineError,
+  startInvisibleOfflineEngine,
+} from '../lib/invisibleOfflineEngine.ts';
 import { useOnlineStatus } from '../lib/useOnlineStatus.ts';
 
 export type ModuleWithAuth = ModuleDefinition & { authorized?: boolean };
@@ -272,11 +276,16 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       const response = await apiClient.get<AuthPayloadResponse>('/auth/session');
       applyAuthenticatedPayload(response.data);
     } catch (err) {
-      setSessionError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to verify your workspace session.',
-      );
+      // Keep the current workspace uninterrupted during temporary offline transport failures
+      if (isNetworkOfflineError(err)) {
+        setSessionError(null);
+      } else {
+        setSessionError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify your workspace session.',
+        );
+      }
     } finally {
       setSessionLoading(false);
     }
@@ -299,18 +308,52 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       return;
     }
     let active = true;
-    apiClient
-      .get<{ modules: ModuleWithAuth[] }>('/modules')
-      .then((res) => {
-        if (active && Array.isArray(res.data.modules) && res.data.modules.length > 0) {
-          setModules(res.data.modules);
+    const store = getDefaultCollectOfflineStore();
+    const cacheOrgKey = activeOrganizationId ?? 'global';
+
+    // Serve encrypted cached modules snapshot immediately if available, then refresh silently when online
+    void store
+      .getCachedRead<ModuleWithAuth[]>(cacheOrgKey, principal.userId, 'modules')
+      .then((cached) => {
+        if (active && Array.isArray(cached) && cached.length > 0) {
+          setModules(cached);
         }
       })
       .catch(() => undefined);
+
+    if (isOnline) {
+      apiClient
+        .get<{ modules: ModuleWithAuth[] }>('/modules')
+        .then((res) => {
+          if (
+            active &&
+            Array.isArray(res.data.modules) &&
+            res.data.modules.length > 0
+          ) {
+            setModules(res.data.modules);
+            void store
+              .putCachedRead(
+                cacheOrgKey,
+                principal.userId,
+                'modules',
+                res.data.modules,
+              )
+              .catch(() => undefined);
+          }
+        })
+        .catch(() => undefined);
+    }
     return () => {
       active = false;
     };
-  }, [apiClient, isAuthenticated, principal, onboardingGateBlocked, activeOrganizationId]);
+  }, [
+    apiClient,
+    isAuthenticated,
+    isOnline,
+    principal,
+    onboardingGateBlocked,
+    activeOrganizationId,
+  ]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -457,12 +500,22 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const signOutUser = useCallback(async () => {
     const tokenToRevoke = passwordTokenRef.current;
     const orgIdToSend = orgIdRef.current;
+    const departingUserId = principal?.userId ?? null;
     const fbUser = firebaseUserRef.current;
 
     isSigningOutRef.current = true;
     setSessionError(null);
     setSessionExpiredMessage(null);
     clearAuthState();
+
+    // Clear transient encrypted read cache for departing user while preserving
+    // unsynced offline drafts & sync queue strictly isolated by userId + orgId.
+    if (departingUserId) {
+      const store = getDefaultCollectOfflineStore();
+      void store
+        .clearReadCacheForUser(orgIdToSend ?? 'global', departingUserId)
+        .catch(() => undefined);
+    }
 
     try {
       if (tokenToRevoke) {
@@ -485,7 +538,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     } finally {
       isSigningOutRef.current = false;
     }
-  }, [apiClient, clearAuthState]);
+  }, [apiClient, clearAuthState, principal?.userId]);
 
   const clearSessionAlerts = useCallback(() => {
     setSessionError(null);
@@ -553,19 +606,6 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           chunkSize: 5,
           onProgress: (snapshot) => setOfflineSyncProgress(snapshot),
         });
-        if (result.processed > 0 && !result.abortedByAuthExpiry) {
-          const parts = [`Synced ${result.synced} of ${result.processed} item(s)`];
-          if (result.requiresReview > 0) {
-            parts.push(`${result.requiresReview} require review`);
-          }
-          if (result.conflicts > 0) {
-            parts.push(`${result.conflicts} conflict(s)`);
-          }
-          if (result.failed > 0) {
-            parts.push(`${result.failed} retry scheduled`);
-          }
-          setOfflineSyncNotice(parts.join(' · '));
-        }
         await refreshOfflineSyncCounts();
         return result;
       } finally {
@@ -596,9 +636,13 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshOfflineSyncCounts]);
 
+  const isOnlineRef = useRef(isOnline);
+  useEffect(() => {
+    isOnlineRef.current = isOnline;
+  }, [isOnline]);
+
   useEffect(() => {
     if (
-      !isOnline ||
       !isAuthenticated ||
       !principal ||
       onboardingGateBlocked ||
@@ -607,54 +651,25 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    let cancelled = false;
-    const runBackgroundSyncIfReady = async () => {
-      if (cancelled || syncInFlightRef.current) return;
-      try {
-        const store = getDefaultCollectOfflineStore();
-        const drafts = await store.listDraftsForOrg(
-          activeOrganizationId,
-          principal.userId,
-        );
-        if (cancelled) return;
-        const now = Date.now();
-        const hasReady = drafts.some(
-          (d) =>
-            d.syncState === 'PENDING' ||
-            (d.syncState === 'FAILED' &&
-              (!d.nextRetryAt || new Date(d.nextRetryAt).getTime() <= now)),
-        );
-        if (hasReady) {
-          await triggerOfflineSyncNow({
-            includeFailed: true,
-            respectBackoff: true,
-          });
-        }
-      } catch {
-        // Non-blocking background sync check
-      }
-    };
-
-    void runBackgroundSyncIfReady();
-    const retryInterval =
-      typeof window !== 'undefined'
-        ? window.setInterval(() => {
-            void runBackgroundSyncIfReady();
-          }, 30_000)
-        : null;
+    const engine = startInvisibleOfflineEngine({
+      apiClient,
+      organizationId: activeOrganizationId,
+      userId: principal.userId,
+      isOnline: () => isOnlineRef.current,
+      drainCollectQueue: (options) => triggerOfflineSyncNow(options),
+      onCycleComplete: () => refreshOfflineSyncCounts(),
+    });
 
     return () => {
-      cancelled = true;
-      if (retryInterval !== null && typeof window !== 'undefined') {
-        window.clearInterval(retryInterval);
-      }
+      engine.stop();
     };
   }, [
     activeOrganizationId,
+    apiClient,
     isAuthenticated,
-    isOnline,
     onboardingGateBlocked,
     principal,
+    refreshOfflineSyncCounts,
     triggerOfflineSyncNow,
   ]);
 

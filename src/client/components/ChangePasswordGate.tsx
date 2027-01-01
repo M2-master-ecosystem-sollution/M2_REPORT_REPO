@@ -40,8 +40,8 @@ export function ChangePasswordGate({
       setError('Enter your current initial password.');
       return;
     }
-    if (newPassword.length < 10) {
-      setError('New password must be at least 10 characters.');
+    if (newPassword.length < 4) {
+      setError('New password must be at least 4 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -157,7 +157,7 @@ export function ChangePasswordGate({
             <span>
               {isOptional
                 ? 'Welcome to M2 Report. Your default password is 12345. You can change it now for extra security, or click Continue Without Changing to keep using 12345.'
-                : 'For account security, set a permanent password of at least 10 characters with uppercase, lowercase, and numbers.'}
+                : 'Set a permanent password of at least 4 characters. Any letters, numbers, or symbols are allowed.'}
             </span>
           </div>
 
@@ -212,7 +212,7 @@ export function ChangePasswordGate({
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   autoComplete="new-password"
-                  placeholder="Min 10 chars, upper, lower, digit"
+                  placeholder="Minimum 4 characters (any combination)"
                   className="w-full min-h-[42px] pl-3.5 pr-10 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2"
                 />
                 <button
@@ -229,6 +229,11 @@ export function ChangePasswordGate({
                   )}
                 </button>
               </div>
+              {newPassword.length >= 4 && newPassword.length < 8 ? (
+                <p className="mt-1 text-[11px] text-amber-700">
+                  Short passwords are easier to guess. You can still save this password, or use 8+ characters for stronger protection.
+                </p>
+              ) : null}
             </div>
 
             <div>

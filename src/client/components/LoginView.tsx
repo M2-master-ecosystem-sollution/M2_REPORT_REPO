@@ -275,8 +275,8 @@ export function LoginView({
       setErrorMessage('Please enter a valid email address.');
       return;
     }
-    if (password.length < 10) {
-      setErrorMessage('Password must be at least 10 characters long.');
+    if (password.length < 4) {
+      setErrorMessage('Password must be at least 4 characters long.');
       return;
     }
 
@@ -337,8 +337,8 @@ export function LoginView({
       setErrorMessage('Please enter a valid reset token.');
       return;
     }
-    if (newPassword.length < 10) {
-      setErrorMessage('New password must be at least 10 characters long.');
+    if (newPassword.length < 4) {
+      setErrorMessage('New password must be at least 4 characters long.');
       return;
     }
     if (confirmResetPassword && newPassword !== confirmResetPassword) {
@@ -377,10 +377,8 @@ export function LoginView({
       setErrorMessage('Please enter a valid activation token.');
       return;
     }
-    if (!invitePassword || invitePassword.length < 10) {
-      setErrorMessage(
-        'Password must be at least 10 characters and include uppercase, lowercase, and a number.',
-      );
+    if (!invitePassword || invitePassword.length < 4) {
+      setErrorMessage('Password must be at least 4 characters long.');
       return;
     }
     if (invitePassword !== inviteConfirmPassword) {
@@ -1145,20 +1143,14 @@ export function LoginView({
                     </div>
 
                     <ul className="text-[11px] text-slate-600 space-y-0.5 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-                      <li className={invitePassword.length >= 10 ? 'text-emerald-700 font-medium' : ''}>
-                        • At least 10 characters
+                      <li className={invitePassword.length >= 4 ? 'text-emerald-700 font-medium' : ''}>
+                        • At least 4 characters (any combination allowed)
                       </li>
-                      <li
-                        className={
-                          /[A-Z]/.test(invitePassword) &&
-                          /[a-z]/.test(invitePassword) &&
-                          /[0-9]/.test(invitePassword)
-                            ? 'text-emerald-700 font-medium'
-                            : ''
-                        }
-                      >
-                        • Uppercase letter, lowercase letter, and digit
-                      </li>
+                      {invitePassword.length >= 4 && invitePassword.length < 8 ? (
+                        <li className="text-amber-700 font-medium">
+                          • Short passwords are easier to guess (8+ characters recommended)
+                        </li>
+                      ) : null}
                       <li
                         className={
                           invitePassword.length > 0 &&

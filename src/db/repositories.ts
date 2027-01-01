@@ -74,6 +74,7 @@ export function mapOrganizationRow(
   return {
     id: String(row.id),
     code: row.code,
+    orgIdentityCode: row.orgIdentityCode ?? null,
     orgPrefix: row.orgPrefix ?? null,
     orgUid: row.orgUid ?? null,
     slug: row.slug,
@@ -214,6 +215,7 @@ export async function getUserMemberships(
       id: String(membership.id),
       organizationId: String(org.id),
       organizationCode: org.code,
+      organizationIdentityCode: org.orgIdentityCode ?? null,
       organizationUid: org.orgUid ?? null,
       organizationName: org.name,
       organizationSlug: org.slug,

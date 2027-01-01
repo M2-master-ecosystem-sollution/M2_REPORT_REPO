@@ -1411,7 +1411,7 @@ export default function OrganizationsView() {
           <div className="m2-gradient-section-header px-6 py-4">
             <h2 className="text-base font-bold">Register New Organization (Global Remote)</h2>
             <p className="mt-0.5 text-xs opacity-90">
-              Automatically assigns an immutable Organization UID (e.g. {orgPrefix ? `${toPrefix(orgPrefix)}-001-M2` : 'M2MULTIP-001-M2'}), login credentials, and country-independent location metadata. Physical presence is never required.
+              Automatically assigns a permanent unique Organization Identity Code (for user UIDs like M2-7K4P9X-USER-001-M2), login credentials, and country-independent location metadata. Physical presence is never required.
             </p>
           </div>
 

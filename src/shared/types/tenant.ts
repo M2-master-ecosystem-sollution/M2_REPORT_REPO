@@ -597,6 +597,7 @@ export interface ResetOrganizationAdminCredentialsResult {
 export interface Organization {
   id: string;
   code: string;
+  orgIdentityCode?: string | null;
   orgPrefix?: string | null;
   orgUid?: string | null;
   slug: string;
@@ -735,6 +736,7 @@ export interface OrganizationMembership {
   id: string;
   organizationId: string;
   organizationCode: string;
+  organizationIdentityCode?: string | null;
   organizationUid?: string | null;
   organizationName: string;
   organizationSlug: string;

@@ -53,6 +53,7 @@ export const users = pgTable(
     uid: text('uid').notNull().unique(),
     loginId: text('login_id'),
     assignedUid: text('assigned_uid'),
+    legacyAssignedUid: text('legacy_assigned_uid'),
     email: text('email').notNull(),
     displayName: text('display_name'),
     platformRole: text('platform_role').notNull().default('org_user'), // super_admin | org_admin | org_user
@@ -65,6 +66,7 @@ export const users = pgTable(
     uniqueIndex('users_email_unique_idx').on(table.email),
     uniqueIndex('users_login_id_unique_idx').on(table.loginId),
     uniqueIndex('users_assigned_uid_unique_idx').on(table.assignedUid),
+    index('users_legacy_assigned_uid_idx').on(table.legacyAssignedUid),
     index('users_email_idx').on(table.email),
   ],
 );
@@ -74,9 +76,11 @@ export const organizations = pgTable(
   {
     id: serial('id').primaryKey(),
     code: text('code').notNull(),
+    orgIdentityCode: text('org_identity_code'),
     orgPrefix: text('org_prefix'),
     orgUid: text('org_uid'),
     uidNextSerial: integer('uid_next_serial').notNull().default(1),
+    userUidNextSerial: integer('user_uid_next_serial').notNull().default(1),
     slug: text('slug').notNull(),
     name: text('name').notNull(),
     contactEmail: text('contact_email'),
@@ -130,6 +134,7 @@ export const organizations = pgTable(
   },
   (table) => [
     uniqueIndex('organizations_code_idx').on(table.code),
+    uniqueIndex('organizations_org_identity_code_idx').on(table.orgIdentityCode),
     uniqueIndex('organizations_org_uid_idx').on(table.orgUid),
     uniqueIndex('organizations_slug_idx').on(table.slug),
     index('organizations_status_idx').on(table.status),

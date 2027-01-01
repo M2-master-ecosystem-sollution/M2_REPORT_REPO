@@ -29,31 +29,51 @@ const DUMMY_SALT_B64 = Buffer.alloc(SALT_BYTES, 0x5a).toString('base64');
 const DUMMY_HASH_B64 = Buffer.alloc(KEY_LENGTH, 0xa5).toString('base64');
 const DUMMY_STORED_HASH = `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${DUMMY_SALT_B64}$${DUMMY_HASH_B64}`;
 
+export const MIN_PASSWORD_LENGTH = 4;
+export const MAX_PASSWORD_LENGTH = 128;
+
 export interface PasswordStrengthResult {
   valid: boolean;
   errors: string[];
+  warnings: string[];
+}
+
+export function getPasswordWarnings(password: string): string[] {
+  const warnings: string[] = [];
+  if (password.length >= MIN_PASSWORD_LENGTH && password.length < 8) {
+    warnings.push(
+      'Short passwords are easier to guess. Consider using 8 or more characters for stronger protection.',
+    );
+  }
+  const hasLower = /[a-z]/.test(password);
+  const hasUpper = /[A-Z]/.test(password);
+  const hasDigit = /[0-9]/.test(password);
+  const hasSpecial = /[^a-zA-Z0-9]/.test(password);
+  const classCount = [hasLower, hasUpper, hasDigit, hasSpecial].filter(Boolean).length;
+  if (password.length >= MIN_PASSWORD_LENGTH && classCount === 1 && password.length < 12) {
+    warnings.push(
+      'Simple passwords using only one character type are easier to guess.',
+    );
+  }
+  return warnings;
 }
 
 export function validatePasswordStrength(password: string): PasswordStrengthResult {
   const errors: string[] = [];
-  if (password.length < 10) {
-    errors.push('Password must be at least 10 characters long.');
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    errors.push(
+      `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
+    );
   }
-  if (password.length > 128) {
-    errors.push('Password must be 128 characters or fewer.');
-  }
-  if (!/[A-Z]/.test(password)) {
-    errors.push('Password must include at least one uppercase letter.');
-  }
-  if (!/[a-z]/.test(password)) {
-    errors.push('Password must include at least one lowercase letter.');
-  }
-  if (!/[0-9]/.test(password)) {
-    errors.push('Password must include at least one number.');
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    errors.push(
+      `Password must be ${MAX_PASSWORD_LENGTH} characters or fewer.`,
+    );
   }
   return {
     valid: errors.length === 0,
     errors,
+    warnings: errors.length === 0 ? getPasswordWarnings(password) : [],
   };
 }
 

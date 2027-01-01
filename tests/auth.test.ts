@@ -55,12 +55,20 @@ describe('Module 001: Password Hashing & Rate Limiter Unit Tests', () => {
     await expect(verifyDummyPassword(plain)).resolves.toBeUndefined();
   });
 
-  it('enforces password strength rules', () => {
-    expect(validatePasswordStrength('short1A').valid).toBe(false);
-    expect(validatePasswordStrength('alllowercase12').valid).toBe(false);
-    expect(validatePasswordStrength('ALLUPPERCASE12').valid).toBe(false);
-    expect(validatePasswordStrength('NoDigitsHereAtAll').valid).toBe(false);
+  it('enforces simplified 4-character password rules with non-blocking warnings', () => {
+    expect(validatePasswordStrength('123').valid).toBe(false);
+    expect(validatePasswordStrength('a').valid).toBe(false);
+    expect(validatePasswordStrength('abcd').valid).toBe(true);
+    expect(validatePasswordStrength('ABCD').valid).toBe(true);
+    expect(validatePasswordStrength('1234').valid).toBe(true);
+    expect(validatePasswordStrength('!@#$').valid).toBe(true);
+    expect(validatePasswordStrength('short1A').valid).toBe(true);
+    expect(validatePasswordStrength('short1A').warnings.length).toBeGreaterThan(0);
+    expect(validatePasswordStrength('alllowercase12').valid).toBe(true);
+    expect(validatePasswordStrength('ALLUPPERCASE12').valid).toBe(true);
+    expect(validatePasswordStrength('NoDigitsHereAtAll').valid).toBe(true);
     expect(validatePasswordStrength('ValidStrongPass123').valid).toBe(true);
+    expect(validatePasswordStrength('ValidStrongPass123').warnings).toHaveLength(0);
   });
 
   it('enforces sliding-window rate limits with Retry-After seconds', () => {
@@ -314,6 +322,20 @@ describe('Module 001: Full-Stack Auth, Sessions, RBAC & Tenant Isolation Integra
     const rolesRes = await superClient.get<{ roles: unknown[] }>('/admin/roles');
     expect(rolesRes.data.roles).toHaveLength(3);
 
+    // Accept active Terms & Conditions if configured so RBAC checks execute
+    const curTerms = await orgAdminOnOrgA.get<{
+      activeVersion: { id: string; versionCode: string; documentHash: string } | null;
+    }>('/terms/current');
+    if (curTerms.data.activeVersion) {
+      const av = curTerms.data.activeVersion;
+      await orgAdminOnOrgA.post('/terms/accept', {
+        termsVersionId: Number(av.id),
+        versionCode: av.versionCode,
+        documentHash: av.documentHash,
+        accepted: true,
+      });
+    }
+
     // Org Admin & Org User CANNOT access /admin/roles
     await expect(orgAdminOnOrgA.get('/admin/roles')).rejects.toMatchObject({
       status: 403,
@@ -422,6 +444,12 @@ describe('Module 001: Full-Stack Auth, Sessions, RBAC & Tenant Isolation Integra
       passwordHash: initialHash,
     });
     createdUserIds.push(lockUser.id);
+    await db.insert(organizationMemberships).values({
+      organizationId: Number(orgAId),
+      userId: lockUser.id,
+      role: 'org_user',
+      status: 'active',
+    });
 
     const anonClient = new M2ApiClient({ baseUrl });
 

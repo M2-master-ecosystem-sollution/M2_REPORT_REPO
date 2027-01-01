@@ -127,6 +127,8 @@ const LoginSchema = z
     password: z.string().min(1, 'Password is required.').max(128),
     accessScope: z.enum(['super_admin', 'team_admin', 'user']).optional(),
     loginStage: z.enum(['first_login', 'regular']).optional(),
+    organizationId: z.union([z.coerce.number().int().positive(), z.string().trim().min(1)]).optional().nullable(),
+    orgIdentityCode: z.string().trim().min(4).max(16).optional().nullable(),
   })
   .refine((val) => Boolean(val.identifier || val.loginId || val.email), {
     message: 'Please provide your Login ID and password.',
@@ -145,7 +147,7 @@ const BootstrapAdminSchema = z.object({
     .optional(),
   email: z.string().trim().email('Please enter a valid email address.'),
   displayName: z.string().trim().min(2).max(80).optional(),
-  password: z.string().min(10, 'Password must be at least 10 characters.').max(128),
+  password: z.string().min(4, 'Password must be at least 4 characters.').max(128),
 });
 
 const PasswordResetRequestSchema = z
@@ -161,7 +163,7 @@ const PasswordResetConfirmSchema = z.object({
   token: z.string().trim().min(16, 'Reset token is invalid.'),
   newPassword: z
     .string()
-    .min(10, 'Password must be at least 10 characters.')
+    .min(4, 'Password must be at least 4 characters.')
     .max(128),
 });
 
@@ -169,7 +171,7 @@ const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required.').max(128),
   newPassword: z
     .string()
-    .min(10, 'New password must be at least 10 characters.')
+    .min(4, 'New password must be at least 4 characters.')
     .max(128),
 });
 
@@ -286,7 +288,7 @@ const CreateOrganizationSchema = z.object({
     .nullable(),
   initialAdminPassword: z
     .string()
-    .min(10, 'Initial Admin password must be at least 10 characters.')
+    .min(4, 'Initial Admin password must be at least 4 characters.')
     .max(128)
     .optional()
     .nullable(),
@@ -348,7 +350,7 @@ const ResetOrgAdminCredentialsSchema = z
     mode: z.enum(['default', 'custom']).default('default'),
     newPassword: z
       .string()
-      .min(10, 'Custom password must be at least 10 characters.')
+      .min(4, 'Custom password must be at least 4 characters.')
       .max(128)
       .optional()
       .nullable(),
@@ -356,9 +358,9 @@ const ResetOrgAdminCredentialsSchema = z
   .refine(
     (val) =>
       val.mode === 'default' ||
-      Boolean(val.newPassword && val.newPassword.trim().length >= 10),
+      Boolean(val.newPassword && val.newPassword.trim().length >= 4),
     {
-      message: 'Please provide a strong custom password (at least 10 characters).',
+      message: 'Please provide a custom password of at least 4 characters.',
       path: ['newPassword'],
     },
   );
@@ -579,6 +581,8 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
         password: parsed.data.password,
         accessScope: parsed.data.accessScope,
         loginStage: parsed.data.loginStage,
+        organizationId: parsed.data.organizationId ?? null,
+        orgIdentityCode: parsed.data.orgIdentityCode ?? null,
         ipAddress: clientIp,
         userAgent: req.header('user-agent') ?? null,
         requestId: req.requestId,
@@ -1425,9 +1429,9 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
         const bodyObj =
           req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
 
-        if ('orgUid' in bodyObj) {
+        if ('orgUid' in bodyObj || 'orgIdentityCode' in bodyObj || 'org_identity_code' in bodyObj) {
           throw new ValidationError(
-            'Organization UID is permanent and cannot be modified.',
+            'Organization UID and identity code are permanent and cannot be modified.',
           );
         }
 
@@ -2019,9 +2023,9 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
         const bodyObj =
           req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
 
-        if ('orgUid' in bodyObj) {
+        if ('orgUid' in bodyObj || 'orgIdentityCode' in bodyObj || 'org_identity_code' in bodyObj) {
           throw new ValidationError(
-            'Organization UID is permanent and cannot be modified.',
+            'Organization UID and identity code are permanent and cannot be modified.',
           );
         }
 

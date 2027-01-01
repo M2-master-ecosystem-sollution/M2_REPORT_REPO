@@ -372,16 +372,30 @@ export type LoginIdentifierMatchKind =
   | 'org_email'
   | 'user_login_id'
   | 'user_assigned_uid'
+  | 'user_legacy_uid'
   | 'user_email';
 
 export interface MatchedLoginOrganization {
   id: number;
   name: string;
+  orgIdentityCode?: string | null;
   orgUid: string | null;
   contactEmail: string | null;
   status: string;
   firstLoginCompletedAt: Date | null;
   primaryAdminUserId: number | null;
+}
+
+export async function getUserRegistrationRecordsForVerification(userId: number) {
+  return db
+    .select({
+      id: userRegistrationRequests.id,
+      organizationId: userRegistrationRequests.organizationId,
+      status: userRegistrationRequests.status,
+      assignedUid: userRegistrationRequests.assignedUid,
+    })
+    .from(userRegistrationRequests)
+    .where(eq(userRegistrationRequests.createdUserId, userId));
 }
 
 export async function markOrganizationFirstLoginVerified(input: {
@@ -484,6 +498,7 @@ function buildCredentialLookupResult(input: {
       uid: user.uid,
       loginId: user.loginId,
       assignedUid: user.assignedUid ?? null,
+      legacyAssignedUid: user.legacyAssignedUid ?? null,
       email: user.email,
       displayName: user.displayName,
       platformRole: normalizeRole(user.platformRole),
@@ -530,6 +545,7 @@ export async function findUserWithCredentialsByIdentifier(
         .select({
           id: organizations.id,
           name: organizations.name,
+          orgIdentityCode: organizations.orgIdentityCode,
           orgUid: organizations.orgUid,
           contactEmail: organizations.contactEmail,
           status: organizations.status,
@@ -624,6 +640,7 @@ export async function findUserWithCredentialsByIdentifier(
           sql`lower(${users.loginId}) = ${normalizedLower}`,
           sql`lower(${users.email}) = ${normalizedLower}`,
           sql`upper(${users.assignedUid}) = ${normalizedUpper}`,
+          sql`upper(${users.legacyAssignedUid}) = ${normalizedUpper}`,
         ),
       )
       .limit(1);
@@ -634,11 +651,14 @@ export async function findUserWithCredentialsByIdentifier(
 
     const { user, credential } = rows[0];
     const identifierMatchKind: LoginIdentifierMatchKind =
-      user.loginId && user.loginId.toLowerCase() === normalizedLower
-        ? 'user_login_id'
-        : user.assignedUid && user.assignedUid.toUpperCase() === normalizedUpper
-          ? 'user_assigned_uid'
-          : 'user_email';
+      user.assignedUid && user.assignedUid.toUpperCase() === normalizedUpper
+        ? 'user_assigned_uid'
+        : user.legacyAssignedUid &&
+            user.legacyAssignedUid.toUpperCase() === normalizedUpper
+          ? 'user_legacy_uid'
+          : user.loginId && user.loginId.toLowerCase() === normalizedLower
+            ? 'user_login_id'
+            : 'user_email';
 
     let activatedPrimaryOrg: {
       id: number;

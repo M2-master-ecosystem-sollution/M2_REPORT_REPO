@@ -7,7 +7,134 @@ import { ValidationError } from '../errors/AppError.ts';
 export type DrizzleTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const PREFIX_PATTERN = /^[A-Z0-9]{2,8}$/;
+const ORG_IDENTITY_CODE_LENGTH = 6;
+const ORG_IDENTITY_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ORG_IDENTITY_CODE_PATTERN = /^[A-Z0-9]{6,10}$/;
+const USER_UID_V2_PATTERN = /^M2-([A-Z0-9]{6,10})-USER-(\d{3,})-M2$/i;
 const UID_PATTERN = /^([A-Z0-9]{2,8})(?:-(?:TAD|USER))?-(\d{3,})-M2$/;
+
+/**
+ * Generates a collision-resistant uppercase alphanumeric organization identity code
+ * using a cryptographically secure PRNG. Never derived from the organization name.
+ */
+export function generateRandomOrgIdentityCode(
+  length = ORG_IDENTITY_CODE_LENGTH,
+): string {
+  const safeLen = Math.max(ORG_IDENTITY_CODE_LENGTH, Math.min(10, Math.floor(length)));
+  let out = '';
+  for (let i = 0; i < safeLen; i += 1) {
+    out +=
+      ORG_IDENTITY_CODE_ALPHABET[
+        crypto.randomInt(0, ORG_IDENTITY_CODE_ALPHABET.length)
+      ];
+  }
+  return out;
+}
+
+export function isValidOrgIdentityCode(code?: string | null): boolean {
+  if (!code) return false;
+  return ORG_IDENTITY_CODE_PATTERN.test(code.trim().toUpperCase());
+}
+
+export function parseUserIdentityUid(uid?: string | null): {
+  valid: boolean;
+  orgIdentityCode?: string;
+  serial?: number;
+  canonicalUid?: string;
+} {
+  if (!uid) return { valid: false };
+  const trimmed = uid.trim().toUpperCase();
+  const match = USER_UID_V2_PATTERN.exec(trimmed);
+  if (!match) {
+    return { valid: false };
+  }
+  const orgIdentityCode = match[1];
+  const serial = Number(match[2]);
+  if (!Number.isInteger(serial) || serial < 1) {
+    return { valid: false };
+  }
+  return {
+    valid: true,
+    orgIdentityCode,
+    serial,
+    canonicalUid: `M2-${orgIdentityCode}-USER-${match[2]}-M2`,
+  };
+}
+
+export function formatUserIdentityUid(
+  orgIdentityCode: string,
+  serial: number,
+): string {
+  const normalizedCode = orgIdentityCode.trim().toUpperCase();
+  if (!ORG_IDENTITY_CODE_PATTERN.test(normalizedCode)) {
+    throw new ValidationError(
+      'Organization identity code must be 6 to 10 uppercase alphanumeric characters.',
+    );
+  }
+  const safeSerial = Math.max(1, Math.floor(serial));
+  return `M2-${normalizedCode}-USER-${String(safeSerial).padStart(3, '0')}-M2`;
+}
+
+/**
+ * Reserves a permanent, globally unique, never-reused organization identity code.
+ * Checks all organizations (including soft-deleted/archived rows) under advisory lock.
+ */
+export async function reserveOrgIdentityCodeTx(tx: DrizzleTx): Promise<string> {
+  for (let attempt = 0; attempt < 64; attempt += 1) {
+    const candidate = generateRandomOrgIdentityCode(ORG_IDENTITY_CODE_LENGTH);
+    const lockKey = `m2_org_identity_code_${candidate}`;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+
+    const [existing] = await tx
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(sql`upper(${organizations.orgIdentityCode}) = ${candidate}`)
+      .limit(1);
+
+    if (!existing) {
+      return candidate;
+    }
+  }
+  throw new Error(
+    'Unable to allocate a unique permanent organization identity code. Please retry.',
+  );
+}
+
+/**
+ * Returns the organization's immutable identity code, allocating and persisting one
+ * ONLY when a legacy organization record has a null org_identity_code.
+ */
+export async function ensureOrganizationIdentityCodeTx(
+  tx: DrizzleTx,
+  organizationId: number,
+): Promise<string> {
+  const lockResult = await tx.execute<{
+    id: number;
+    org_identity_code: string | null;
+  }>(
+    sql`SELECT id, org_identity_code FROM organizations WHERE id = ${organizationId} FOR UPDATE`,
+  );
+
+  const row = lockResult.rows[0];
+  if (!row) {
+    throw new ValidationError('Organization was not found.');
+  }
+
+  if (row.org_identity_code && row.org_identity_code.trim().length > 0) {
+    return row.org_identity_code.trim().toUpperCase();
+  }
+
+  const freshCode = await reserveOrgIdentityCodeTx(tx);
+  await tx
+    .update(organizations)
+    .set({
+      orgIdentityCode: freshCode,
+      updatedAt: new Date(),
+    })
+    .where(eq(organizations.id, organizationId));
+
+  return freshCode;
+}
 
 export function normalizeAndValidateOrgPrefix(rawPrefix: string): string {
   const cleaned = rawPrefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -86,6 +213,10 @@ export function formatTitlePrefix(prefix: string): string {
  */
 export function canonicalizeM2Username(raw: string): string {
   const trimmed = raw.trim();
+  const v2 = parseUserIdentityUid(trimmed);
+  if (v2.valid && v2.canonicalUid) {
+    return v2.canonicalUid;
+  }
   const match = /^([a-zA-Z0-9]{2,8})-(tad|user)-(\d{3,})-m2$/i.exec(trimmed);
   if (match) {
     const titlePrefix = formatTitlePrefix(match[1]);
@@ -153,6 +284,7 @@ export async function isUidTakenTx(
     .where(
       or(
         sql`upper(${users.assignedUid}) = ${normalizedUpper}`,
+        sql`upper(${users.legacyAssignedUid}) = ${normalizedUpper}`,
         sql`lower(${users.loginId}) = ${normalizedLower}`,
       ),
     )
@@ -201,22 +333,24 @@ export async function reserveOrganizationUidTx(
 }
 
 /**
- * Allocates the next sequential member UID (<3-LETTER-ORG>-NNN-M2, e.g. BAB-001-M2)
- * using row-level locking on the organization record and advisory lock on the prefix.
+ * Allocates the next sequential member UID (M2-[ORG-CODE]-USER-[SERIAL]-M2, e.g. M2-7K4P9X-USER-001-M2)
+ * using the organization's immutable identity code, row-level locking, and an advisory lock.
  */
 export async function allocateNextMemberUidTx(
   tx: DrizzleTx,
   organizationId: number,
-): Promise<{ orgPrefix: string; assignedUid: string; serial: number }> {
+): Promise<{
+  orgPrefix: string;
+  orgIdentityCode: string;
+  assignedUid: string;
+  serial: number;
+}> {
   const lockResult = await tx.execute<{
     id: number;
-    name: string;
-    code: string;
-    org_prefix: string | null;
-    org_uid: string | null;
-    uid_next_serial: number;
+    org_identity_code: string | null;
+    user_uid_next_serial: number;
   }>(
-    sql`SELECT id, name, code, org_prefix, org_uid, uid_next_serial FROM organizations WHERE id = ${organizationId} FOR UPDATE`,
+    sql`SELECT id, org_identity_code, user_uid_next_serial FROM organizations WHERE id = ${organizationId} FOR UPDATE`,
   );
 
   const row = lockResult.rows[0];
@@ -224,26 +358,30 @@ export async function allocateNextMemberUidTx(
     throw new Error('Organization not found while allocating UID.');
   }
 
-  const prefix = deriveThreeLetterOrgPrefix(row.name, row.code);
-  const prefixLockKey = `m2_uid_prefix_${prefix}`;
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${prefixLockKey}))`);
+  const orgIdentityCode = row.org_identity_code?.trim().toUpperCase()
+    ? row.org_identity_code.trim().toUpperCase()
+    : await ensureOrganizationIdentityCodeTx(tx, organizationId);
 
-  let serial = 1;
+  const codeLockKey = `m2_user_uid_code_${orgIdentityCode}`;
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${codeLockKey}))`);
+
+  let serial = Math.max(1, Number(row.user_uid_next_serial || 1));
 
   while (serial < 999999) {
-    const candidate = formatUserUid(prefix, serial);
+    const candidate = formatUserIdentityUid(orgIdentityCode, serial);
     const taken = await isUidTakenTx(tx, candidate);
     if (!taken) {
       await tx
         .update(organizations)
         .set({
-          uidNextSerial: Math.max(Number(row.uid_next_serial || 1), serial + 1),
+          userUidNextSerial: serial + 1,
           updatedAt: new Date(),
         })
         .where(eq(organizations.id, organizationId));
 
       return {
-        orgPrefix: prefix,
+        orgPrefix: orgIdentityCode,
+        orgIdentityCode,
         assignedUid: candidate,
         serial,
       };
@@ -386,9 +524,8 @@ export async function updateOrganizationPrefixTx(
 
 /**
  * Generates an unused, collision-checked UID preview for the organization:
- * - mode='sequential' (default for Users): <3-LETTER-ORG>-NNN-M2 (e.g. BAB-001-M2, BAB-002-M2)
- * - mode='team_admin': <3-LETTER-ORG>-TAD-NNN-M2 (e.g. BAB-TAD-001-M2)
- * - mode='emergency': <3-LETTER-ORG>-E<6-CHAR>-M2 (legacy random)
+ * - mode='sequential' or mode='emergency': M2-[ORG-CODE]-USER-[SERIAL]-M2
+ * - mode='team_admin': <3-LETTER-ORG>-TAD-NNN-m2 (legacy Team Admin format preserved)
  */
 export async function generateAvailableMemberUid(input: {
   organizationId: number;
@@ -396,6 +533,8 @@ export async function generateAvailableMemberUid(input: {
 }): Promise<{
   uid: string;
   orgPrefix: string;
+  orgIdentityCode: string;
+  serial?: number;
   mode: 'sequential' | 'team_admin' | 'emergency';
 }> {
   const mode =
@@ -406,67 +545,62 @@ export async function generateAvailableMemberUid(input: {
         : 'sequential';
 
   return db.transaction(async (tx) => {
-    const [org] = await tx
-      .select({
-        id: organizations.id,
-        name: organizations.name,
-        code: organizations.code,
-        orgPrefix: organizations.orgPrefix,
-        orgUid: organizations.orgUid,
-        uidNextSerial: organizations.uidNextSerial,
-      })
-      .from(organizations)
-      .where(eq(organizations.id, input.organizationId))
-      .limit(1);
+    const lockResult = await tx.execute<{
+      id: number;
+      name: string;
+      code: string;
+      org_identity_code: string | null;
+      user_uid_next_serial: number;
+    }>(
+      sql`SELECT id, name, code, org_identity_code, user_uid_next_serial FROM organizations WHERE id = ${input.organizationId} FOR UPDATE`,
+    );
 
+    const org = lockResult.rows[0];
     if (!org) {
       throw new ValidationError('Organization was not found.');
     }
 
-    const prefix = deriveThreeLetterOrgPrefix(org.name, org.code);
+    const orgIdentityCode = org.org_identity_code?.trim().toUpperCase()
+      ? org.org_identity_code.trim().toUpperCase()
+      : await ensureOrganizationIdentityCodeTx(tx, input.organizationId);
 
     if (mode === 'team_admin') {
+      const prefix = deriveThreeLetterOrgPrefix(org.name, org.code);
       let serial = 1;
       while (serial < 999999) {
         const candidate = formatTeamAdminUid(prefix, serial);
         const taken = await isUidTakenTx(tx, candidate);
         if (!taken) {
-          return { uid: candidate, orgPrefix: prefix, mode: 'team_admin' };
+          return {
+            uid: candidate,
+            orgPrefix: prefix,
+            orgIdentityCode,
+            serial,
+            mode: 'team_admin',
+          };
         }
         serial += 1;
       }
       throw new Error('Exhausted sequential Team Admin UID range for organization.');
     }
 
-    if (mode === 'sequential') {
-      let serial = 1;
-      while (serial < 999999) {
-        const candidate = formatUserUid(prefix, serial);
-        const taken = await isUidTakenTx(tx, candidate);
-        if (!taken) {
-          return { uid: candidate, orgPrefix: prefix, mode: 'sequential' };
-        }
-        serial += 1;
-      }
-      throw new Error('Exhausted sequential UID range for organization.');
-    }
-
-    // Cryptographically random non-sequential emergency UID (legacy option)
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    for (let attempt = 0; attempt < 24; attempt += 1) {
-      const bytes = crypto.randomBytes(6);
-      let code = '';
-      for (let i = 0; i < 6; i += 1) {
-        code += alphabet[bytes[i] % alphabet.length];
-      }
-      const candidate = `${prefix}-E${code}-M2`;
+    let serial = Math.max(1, Number(org.user_uid_next_serial || 1));
+    while (serial < 999999) {
+      const candidate = formatUserIdentityUid(orgIdentityCode, serial);
       const taken = await isUidTakenTx(tx, candidate);
       if (!taken) {
-        return { uid: candidate, orgPrefix: prefix, mode: 'emergency' };
+        return {
+          uid: candidate,
+          orgPrefix: orgIdentityCode,
+          orgIdentityCode,
+          serial,
+          mode,
+        };
       }
+      serial += 1;
     }
 
-    throw new Error('Unable to generate a unique UID. Please retry.');
+    throw new Error('Exhausted sequential UID range for organization.');
   });
 }
 

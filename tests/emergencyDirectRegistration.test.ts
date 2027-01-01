@@ -248,18 +248,25 @@ describe('Team Admin Direct Emergency User Registration & Unique ID Generator', 
     const emgUidRes = await adminClient.get<{
       uid: string;
       orgPrefix: string;
+      orgIdentityCode: string;
       mode: string;
     }>('/org/users/generate-uid?mode=emergency');
     expect(emgUidRes.data.mode).toBe('emergency');
-    expect(emgUidRes.data.uid).toMatch(new RegExp(`^${orgPrefix}-E[A-Z0-9]{6}-M2$`));
+    expect(emgUidRes.data.orgIdentityCode).toMatch(/^[A-Z0-9]{6,10}$/);
+    expect(emgUidRes.data.uid).toMatch(
+      new RegExp(`^M2-${emgUidRes.data.orgIdentityCode}-USER-\\d{3,}-M2$`),
+    );
 
     const seqUidRes = await adminClient.get<{
       uid: string;
       orgPrefix: string;
+      orgIdentityCode: string;
       mode: string;
     }>('/org/users/generate-uid?mode=sequential');
     expect(seqUidRes.data.mode).toBe('sequential');
-    expect(seqUidRes.data.uid).toMatch(new RegExp(`^${orgPrefix}-\\d{3,}-M2$`));
+    expect(seqUidRes.data.uid).toMatch(
+      new RegExp(`^M2-${seqUidRes.data.orgIdentityCode}-USER-\\d{3,}-M2$`),
+    );
 
     const emergencyUid = emgUidRes.data.uid;
     const emergencyPassword = `EmgUser#${runId}!7`;

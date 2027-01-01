@@ -409,22 +409,9 @@ export default function UsersView() {
         setError('Please enter the user name (at least 2 characters).');
         return;
       }
-      if (!newLoginId.trim() || newLoginId.trim().length < 3) {
-        setError('Username is still generating. Please wait or click Regenerate.');
+      if (effectivePassword.length < 4) {
+        setError('Password must be at least 4 characters.');
         return;
-      }
-      if (effectivePassword !== '12345') {
-        const pwdErrors: string[] = [];
-        if (effectivePassword.length < 10) pwdErrors.push('at least 10 characters');
-        if (!/[A-Z]/.test(effectivePassword)) pwdErrors.push('an uppercase letter');
-        if (!/[a-z]/.test(effectivePassword)) pwdErrors.push('a lowercase letter');
-        if (!/[0-9]/.test(effectivePassword)) pwdErrors.push('a number');
-        if (pwdErrors.length > 0) {
-          setError(
-            `Use default password 12345, or a custom password with ${pwdErrors.join(', ')}.`,
-          );
-          return;
-        }
       }
     } else if (newCredentialMode === 'activation_invite') {
       if (!newEmail.trim() || !newEmail.includes('@')) {
@@ -539,21 +526,9 @@ export default function UsersView() {
       teamAdminCredentialMode === 'manual_password'
         ? teamAdminPassword.trim() || '12345'
         : null;
-    if (
-      effectiveAdminPwd &&
-      effectiveAdminPwd !== '12345'
-    ) {
-      const pwdErrors: string[] = [];
-      if (effectiveAdminPwd.length < 10) pwdErrors.push('at least 10 characters');
-      if (!/[A-Z]/.test(effectiveAdminPwd)) pwdErrors.push('an uppercase letter');
-      if (!/[a-z]/.test(effectiveAdminPwd)) pwdErrors.push('a lowercase letter');
-      if (!/[0-9]/.test(effectiveAdminPwd)) pwdErrors.push('a number');
-      if (pwdErrors.length > 0) {
-        setError(
-          `Use default password 12345, or a custom password with ${pwdErrors.join(', ')}.`,
-        );
-        return;
-      }
+    if (effectiveAdminPwd && effectiveAdminPwd.length < 4) {
+      setError('Password must be at least 4 characters.');
+      return;
     }
     setSubmitting(true);
     try {
@@ -782,26 +757,9 @@ export default function UsersView() {
       return;
     }
     const wantsCustomPassword = !editUseTempPassword && editNewPassword.length > 0;
-    if (wantsCustomPassword && editNewPassword !== '12345') {
-      const strengthErrors: string[] = [];
-      if (editNewPassword.length < 10) {
-        strengthErrors.push('at least 10 characters');
-      }
-      if (!/[A-Z]/.test(editNewPassword)) {
-        strengthErrors.push('an uppercase letter');
-      }
-      if (!/[a-z]/.test(editNewPassword)) {
-        strengthErrors.push('a lowercase letter');
-      }
-      if (!/[0-9]/.test(editNewPassword)) {
-        strengthErrors.push('a number');
-      }
-      if (strengthErrors.length > 0) {
-        setEditModalError(
-          `Use default password 12345, or a custom password with ${strengthErrors.join(', ')}.`,
-        );
-        return;
-      }
+    if (wantsCustomPassword && editNewPassword.length < 4) {
+      setEditModalError('Password must be at least 4 characters.');
+      return;
     }
 
     setSubmitting(true);
@@ -897,12 +855,8 @@ export default function UsersView() {
     setError(null);
     setBanner(null);
     setIssuedCredentialBanner(null);
-    if (
-      !orgResetUseTemp &&
-      orgResetPassword !== '12345' &&
-      orgResetPassword.length < 10
-    ) {
-      setError('Use default password 12345 or a custom password of at least 10 characters.');
+    if (!orgResetUseTemp && orgResetPassword.length < 4) {
+      setError('Password must be at least 4 characters.');
       return;
     }
     setSubmitting(true);
@@ -942,11 +896,8 @@ export default function UsersView() {
   ) => {
     setError(null);
     setBanner(null);
-    if (
-      platformResetPassword !== '12345' &&
-      platformResetPassword.length < 10
-    ) {
-      setError('Use default password 12345 or a custom password of at least 10 characters.');
+    if (platformResetPassword.length < 4) {
+      setError('Password must be at least 4 characters.');
       return;
     }
     setSubmitting(true);
@@ -1573,7 +1524,7 @@ export default function UsersView() {
               </h2>
               <p className="text-xs text-slate-600 mt-0.5">
                 {newCredentialMode === 'emergency_direct'
-                  ? 'Username is auto-generated in order from your company name with lowercase user (e.g. Bab-user-001-m2, Bab-user-002-m2). Default password is 12345 — the user can change it after login or keep using 12345.'
+                  ? 'UID is auto-generated from your permanent organization code (e.g. M2-7K4P9X-USER-001-M2). Default password is 12345 — any password of 4+ characters is accepted.'
                   : 'Create an account with an activation link or temporary password.'}
               </p>
             </div>
@@ -1663,10 +1614,9 @@ export default function UsersView() {
                 <input
                   id="add-user-login-id"
                   type="text"
-                  required
                   value={newLoginId}
                   onChange={(e) => setNewLoginId(e.target.value)}
-                  placeholder={generatingUid ? 'Generating username...' : 'e.g. Bab-user-001-m2'}
+                  placeholder={generatingUid ? 'Generating UID...' : 'Auto-assigned (e.g. M2-7K4P9X-USER-001-M2)'}
                   className="w-full min-h-[42px] px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
                 />
               </div>
@@ -1714,6 +1664,11 @@ export default function UsersView() {
                     )}
                   </button>
                 </div>
+                {newPassword.length >= 4 && newPassword.length < 8 ? (
+                  <p className="mt-1 text-[11px] text-amber-700">
+                    Short passwords are easier to guess (8+ characters recommended).
+                  </p>
+                ) : null}
               </div>
             </div>
           ) : (
@@ -1805,7 +1760,7 @@ export default function UsersView() {
                       required
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Min 10 chars, upper, lower, digit"
+                      placeholder="Min 4 chars (any combination)"
                       className="w-full min-h-[40px] pl-3 pr-10 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700"
                     />
                     <button
@@ -2604,7 +2559,7 @@ export default function UsersView() {
                     type="text"
                     value={editAssignedUid}
                     onChange={(e) => setEditAssignedUid(e.target.value)}
-                    placeholder="e.g. Bab-user-001-m2"
+                    placeholder="e.g. M2-7K4P9X-USER-001-M2"
                     className="w-full min-h-[40px] px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
                   />
                 </label>

@@ -9,6 +9,7 @@ import {
   findSessionWithUserByTokenHash,
   findUserWithCredentialsById,
   findUserWithCredentialsByIdentifier,
+  getUserRegistrationRecordsForVerification,
   hasSuperAdminCredential,
   markOrganizationFirstLoginVerified,
   recordFailedLoginAttempt,
@@ -22,6 +23,7 @@ import {
   getUserMemberships,
   upsertAuthenticatedUser,
 } from '../../db/repositories.ts';
+import { parseUserIdentityUid } from '../services/uidService.ts';
 import { checkUserTermsAcceptanceStatus } from '../../db/termsRepository.ts';
 import type {
   AuthenticatedPrincipal,
@@ -170,6 +172,8 @@ export async function loginWithPassword(input: {
   password: string;
   accessScope?: LoginAccessScope;
   loginStage?: 'first_login' | 'regular';
+  organizationId?: number | string | null;
+  orgIdentityCode?: string | null;
   ipAddress: string | null;
   userAgent: string | null;
   requestId?: string;
@@ -430,6 +434,187 @@ export async function loginWithPassword(input: {
 
   const memberships = await getUserMemberships(user.id);
   const activeMemberships = memberships.filter((m) => m.status === 'active');
+
+  if (user.platformRole !== 'super_admin') {
+    // Require active organization membership for all non-super-admin sign-ins
+    if (activeMemberships.length === 0) {
+      await auditLogger
+        .record({
+          organizationId: matchedOrg ? String(matchedOrg.id) : null,
+          actorUserId: String(user.id),
+          actorRole: user.platformRole,
+          action: 'authorization.denied',
+          resourceType: 'user',
+          resourceId: String(user.id),
+          metadata: {
+            reason: 'no_active_org_membership',
+            identifierMatchKind: found.identifierMatchKind,
+            accessScope: input.accessScope ?? null,
+          },
+          ipSummary,
+          deviceSummary,
+          requestId: input.requestId,
+        })
+        .catch(() => undefined);
+      throw new AuthorizationError(
+        'Your account does not have an active organization membership. Contact your administrator.',
+      );
+    }
+
+    // Strict UID ownership & organization identity code verification for M2-[ORG-CODE]-USER-[SERIAL]-M2
+    const parsedLoginUid = parseUserIdentityUid(rawIdentifier);
+    if (parsedLoginUid.valid && parsedLoginUid.canonicalUid && parsedLoginUid.orgIdentityCode) {
+      const normalizedAssigned = user.assignedUid?.trim().toUpperCase() ?? null;
+      const normalizedLegacy = user.legacyAssignedUid?.trim().toUpperCase() ?? null;
+      const ownsUid =
+        normalizedAssigned === parsedLoginUid.canonicalUid ||
+        normalizedLegacy === parsedLoginUid.canonicalUid;
+
+      if (!ownsUid) {
+        await auditLogger
+          .record({
+            organizationId: null,
+            actorUserId: String(user.id),
+            actorRole: user.platformRole,
+            action: 'authorization.denied',
+            resourceType: 'user',
+            resourceId: String(user.id),
+            metadata: { reason: 'uid_ownership_mismatch' },
+            ipSummary,
+            deviceSummary,
+            requestId: input.requestId,
+          })
+          .catch(() => undefined);
+        throw new AuthorizationError(
+          'That UID does not belong to your registered account.',
+        );
+      }
+
+      const matchesOrgCode = activeMemberships.some(
+        (m) =>
+          m.organizationIdentityCode &&
+          m.organizationIdentityCode.trim().toUpperCase() ===
+            parsedLoginUid.orgIdentityCode,
+      );
+      if (!matchesOrgCode) {
+        await auditLogger
+          .record({
+            organizationId: activeMemberships[0]
+              ? String(activeMemberships[0].organizationId)
+              : null,
+            actorUserId: String(user.id),
+            actorRole: user.platformRole,
+            action: 'authorization.denied',
+            resourceType: 'organization',
+            resourceId: null,
+            metadata: { reason: 'uid_org_mismatch' },
+            ipSummary,
+            deviceSummary,
+            requestId: input.requestId,
+          })
+          .catch(() => undefined);
+        throw new AuthorizationError(
+          'Your UID does not match your active organization membership.',
+        );
+      }
+    }
+
+    // Verify requested organization matches authoritative membership (blocks org switching via payload/UID)
+    const reqOrgIdStr =
+      input.organizationId !== undefined && input.organizationId !== null
+        ? String(input.organizationId).trim()
+        : '';
+    const reqOrgCode =
+      typeof input.orgIdentityCode === 'string'
+        ? input.orgIdentityCode.trim().toUpperCase()
+        : '';
+
+    if (reqOrgIdStr) {
+      const matchesRequestedId = activeMemberships.some(
+        (m) => String(m.organizationId) === reqOrgIdStr,
+      );
+      if (!matchesRequestedId) {
+        await auditLogger
+          .record({
+            organizationId: reqOrgIdStr,
+            actorUserId: String(user.id),
+            actorRole: user.platformRole,
+            action: 'authorization.denied',
+            resourceType: 'organization',
+            resourceId: reqOrgIdStr,
+            metadata: { reason: 'requested_org_mismatch' },
+            ipSummary,
+            deviceSummary,
+            requestId: input.requestId,
+          })
+          .catch(() => undefined);
+        throw new AuthorizationError(
+          'Requested organization does not match your authorized membership.',
+        );
+      }
+    }
+
+    if (reqOrgCode) {
+      const matchesRequestedCode = activeMemberships.some(
+        (m) =>
+          m.organizationIdentityCode &&
+          m.organizationIdentityCode.trim().toUpperCase() === reqOrgCode,
+      );
+      if (!matchesRequestedCode) {
+        await auditLogger
+          .record({
+            organizationId: null,
+            actorUserId: String(user.id),
+            actorRole: user.platformRole,
+            action: 'authorization.denied',
+            resourceType: 'organization',
+            resourceId: null,
+            metadata: { reason: 'requested_org_code_mismatch' },
+            ipSummary,
+            deviceSummary,
+            requestId: input.requestId,
+          })
+          .catch(() => undefined);
+        throw new AuthorizationError(
+          'Requested organization code does not match your authorized membership.',
+        );
+      }
+    }
+
+    // If a registration record exists for this user, verify it is APPROVED and matches active org membership
+    const regRecords = await getUserRegistrationRecordsForVerification(
+      user.id,
+    ).catch(() => []);
+    if (regRecords.length > 0) {
+      const activeOrgIds = new Set(
+        activeMemberships.map((m) => Number(m.organizationId)),
+      );
+      const hasApprovedMatchingReg = regRecords.some(
+        (r) => r.status === 'APPROVED' && activeOrgIds.has(r.organizationId),
+      );
+      if (!hasApprovedMatchingReg) {
+        await auditLogger
+          .record({
+            organizationId: activeMemberships[0]
+              ? String(activeMemberships[0].organizationId)
+              : null,
+            actorUserId: String(user.id),
+            actorRole: user.platformRole,
+            action: 'authorization.denied',
+            resourceType: 'user_registration_request',
+            resourceId: String(regRecords[0].id),
+            metadata: { reason: 'registration_record_not_approved' },
+            ipSummary,
+            deviceSummary,
+            requestId: input.requestId,
+          })
+          .catch(() => undefined);
+        throw new AuthorizationError(
+          'Your registration record is not approved for this organization.',
+        );
+      }
+    }
+  }
 
   if (matchedOrg && user.platformRole !== 'super_admin') {
     const belongsToMatchedOrg = activeMemberships.some(
